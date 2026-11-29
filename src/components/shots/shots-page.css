@@ -1,0 +1,136 @@
+/* The Shots page: the counter playing on the left, its count and levels on the right. */
+
+.shots-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.shots-preview__frame {
+  display: inline-flex;
+  padding: 12px;
+  background: var(--color-bezel);
+  border-radius: var(--radius-bezel);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 6%) inset, 0 8px 24px rgb(0 0 0 / 18%);
+}
+
+.shots-preview__canvas {
+  display: block;
+  width: min(340px, calc(100vw - 72px));
+  height: auto;
+  aspect-ratio: 170 / 320;
+  image-rendering: pixelated;
+}
+
+.shots-preview__canvas--sideways {
+  width: min(520px, calc(100vw - 72px));
+  aspect-ratio: 320 / 170;
+}
+
+.shots-preview__tip {
+  min-width: 220px;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.shots-preview__tip--held {
+  background: var(--color-accent);
+  color: var(--color-on-accent);
+  transform: rotate(-6deg);
+}
+
+.shots-preview__hint,
+.shots-page__send-note {
+  max-width: 44ch;
+  text-align: center;
+}
+
+.shots-page__controls {
+  gap: 16px;
+}
+
+.shots-count,
+.shots-look,
+.shots-levels,
+.shots-wiring {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--color-ink);
+}
+
+.shots-count__number {
+  font-size: 64px;
+  line-height: 1;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.shots-count__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.shots-count__set {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.shots-count__set-row {
+  display: flex;
+  gap: 8px;
+}
+
+.shots-page input[type='number'] {
+  width: 9ch;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 15px;
+  line-height: 22px;
+}
+
+.shots-count__link {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+}
+
+.shots-levels__list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.shots-levels__item {
+  display: flex;
+  gap: 12px;
+  align-items: baseline;
+  padding: 8px 10px;
+  border: 1px solid transparent;
+  border-radius: var(--radius-control);
+}
+
+.shots-levels__item[aria-current='step'] {
+  border-color: var(--color-accent);
+  background: var(--color-selected);
+}
+
+.shots-levels__range {
+  flex: 0 0 3.5ch;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}

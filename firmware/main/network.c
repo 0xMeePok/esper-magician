@@ -3,6 +3,7 @@
 #include <stdio.h>
 #include <string.h>
 #include "driver/uart.h"
+#include "serial_cmd.h"
 #include "esp_check.h"
 #include "esp_event.h"
 #include "esp_log.h"
@@ -322,6 +323,7 @@ static void serial_task(void *arg)
         int n = uart_read_bytes(UART_NUM_0, buf, sizeof(buf), pdMS_TO_TICKS(50));
         for (int i = 0; i < n; i++) {
             improv_feed(buf[i]);
+            serial_cmd_feed(buf[i]); // "shots N" from the website
         }
     }
 }

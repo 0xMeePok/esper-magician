@@ -7,7 +7,8 @@ import { MEDIA_HEADER_BYTES } from '../flashLayout.ts'
  *
  *   0x0000  "ESPM"
  *   0x0004  u16 version (1)
- *   0x0006  u16 kind (1 = JPEG, 2 = GIF, 3 = text design, see src/text/sceneFormat.ts)
+ *   0x0006  u16 kind (1 = JPEG, 2 = GIF, 3 = text design (src/text/sceneFormat.ts),
+ *                     4 = shot counter (src/shots/shotsCore.ts))
  *   0x0008  u16 screen width, u16 screen height
  *   0x000C  u32 payload length
  *   0x0010  u32 CRC-32 of the payload (as in zlib)
@@ -16,13 +17,16 @@ import { MEDIA_HEADER_BYTES } from '../flashLayout.ts'
 export const MEDIA_MAGIC = 'ESPM'
 export const MEDIA_VERSION = 1
 
-export type MediaKind = 'jpeg' | 'gif' | 'scene'
+export type MediaKind = 'jpeg' | 'gif' | 'scene' | 'shots'
 
-const KIND_CODE: Record<MediaKind, number> = { jpeg: 1, gif: 2, scene: 3 }
-const KIND_OF: Record<number, MediaKind> = { 1: 'jpeg', 2: 'gif', 3: 'scene' }
+const KIND_CODE: Record<MediaKind, number> = { jpeg: 1, gif: 2, scene: 3, shots: 4 }
+const KIND_OF: Record<number, MediaKind> = { 1: 'jpeg', 2: 'gif', 3: 'scene', 4: 'shots' }
 
 /** The file type a text design travels as inside this site. */
 export const SCENE_TYPE = 'application/x-esper-scene'
+
+/** The file type the shot counter travels as inside this site. */
+export const SHOTS_TYPE = 'application/x-esper-shots'
 
 /** Player version that first plays text designs. */
 export const SCENE_PLAYER_VERSION = '1.6.0'

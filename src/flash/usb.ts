@@ -186,6 +186,11 @@ export class ImprovLink {
     this.options.onClose?.()
   }
 
+  /** A line of text for the player's own commands (firmware/main/serial_cmd.h), like "shots 12". */
+  async sendLine(text: string) {
+    await this.send(new TextEncoder().encode(`${text}\n`))
+  }
+
   private async send(bytes: Uint8Array) {
     const writer = this.port.writable!.getWriter()
     try {

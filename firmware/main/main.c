@@ -22,11 +22,12 @@
 #include "freertos/task.h"
 #include "media.h"
 #include "network.h" // the player's name and version
+#include "nvs_flash.h"
 #include "screen.h"
+#include "serial_cmd.h"
 #include "test_card.h"
 #if CONFIG_ESPER_WIFI
 #include "logbuf.h"
-#include "nvs_flash.h"
 #include "web.h"
 #endif
 
@@ -114,10 +115,11 @@ void app_main(void)
 {
 #if CONFIG_ESPER_WIFI
     logbuf_start(); // so the website can read the log over Wi-Fi (GET /log)
+#endif
 
-    // NVS only holds the Wi-Fi details. If it can't be read (full, a newer
-    // format, or left over from another flash layout), start it fresh: the
-    // setup hotspot then asks for the Wi-Fi again.
+    // NVS holds the shot counter's count, and the Wi-Fi details with Wi-Fi on.
+    // If it can't be read (full, a newer format, or left over from another
+    // flash layout), start it fresh: the count goes back to the one sent.
     esp_err_t err = nvs_flash_init();
     if (err != ESP_OK) {
         ESP_LOGW(TAG, "settings storage unreadable (%s): starting it fresh", esp_err_to_name(err));
@@ -125,7 +127,6 @@ void app_main(void)
         err = nvs_flash_init();
     }
     ESP_ERROR_CHECK(err);
-#endif
 
     ESP_ERROR_CHECK(screen_init());
     button_init();
@@ -149,6 +150,7 @@ void app_main(void)
 #else
     ESP_LOGI(TAG, "Wi-Fi off in this build: send pictures over USB");
 #endif
+    ESP_ERROR_CHECK(serial_cmd_start()); // "shots N" from the website
 
     // Got this far, so this version works: keep it. With rollback on, a new
     // version that crashes before here goes back to the one before.

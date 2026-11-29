@@ -69,6 +69,14 @@ Plus a push button between **GPIO 33** (38-pin) or **GPIO 16** (30-pin) and
 built-in pull-up. The 30-pin breadboard wiring is in `wiring-30pin-breadboard.png`
 at the top of the repo.
 
+For the shot counter, a **ball tilt switch** (SW-520D style) between **GPIO 19**
+and **GND**, either way round, on both boards. Standing up, the ball closes it
+(the pin reads low); tipped, the ball rolls off and the pull-up reads high. A
+tip counts once it has stayed tipped for 60 ms, and the next only after the
+screen has stood up again for 250 ms (and never twice within 0.7 s), since the
+ball rattles as it moves. With no switch wired the pin reads tipped all the
+time, which never counts.
+
 Go by the labels printed on your screen. If its pins are in a different order,
 move the wires to match the labels, not the positions. The pins live in
 `main/board.h`; if you wire a pin differently, change that line and build again.
@@ -113,6 +121,9 @@ main/
 ├── media_format.c   the header and CRC-32 (plain C, tested on a computer)
 ├── scene.c          plays text designs: background, moving sprites, what to redraw
 ├── scene_format.c   reads designs, motion and drawing (plain C, tested on a computer)
+├── shots.c          the shot counter on the screen: tilt switch, count/drink/turn in NVS, both cores drawing
+├── shots_core.c     the shot counter's drinks, liquid, groggy effects and turning (plain C, tested on a computer)
+├── serial_cmd.c     "shots N", "shots drink N", "shots turn N" and "shots?" from the website over USB
 ├── gif_decoder.c    streaming GIF decoder (plain C, tested on a computer)
 ├── network.c        Wi-Fi station, setup hotspot, mDNS name esper-xxxxxx.local, Improv over USB
 ├── dns.c            answers every name with the screen while the setup hotspot is on
@@ -216,9 +227,9 @@ still only on USB.
 ## Tests
 
 `npm test` at the top of the repo compiles `gif_decoder.c`, `media_format.c`,
-`scene_format.c` and `improv.c` with your computer's C compiler (`test/host.c`,
-`test/scene_host.c`, `test/improv_host.c`) and runs them on exactly what the
-website produces.
+`scene_format.c`, `shots_core.c` and `improv.c` with your computer's C compiler
+(`test/host.c`, `test/scene_host.c`, `test/shots_host.c`, `test/improv_host.c`)
+and runs them on exactly what the website produces.
 
 ## If the picture looks wrong
 

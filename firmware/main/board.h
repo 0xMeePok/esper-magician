@@ -40,6 +40,10 @@
 #define BOARD_PIN_BUTTON    GPIO_NUM_33
 #endif
 
+// Ball tilt switch for the shot counter, between this pin and GND (no polarity).
+// The internal pull-up holds it high once the ball rolls off: tipped.
+#define BOARD_PIN_TILT      GPIO_NUM_19
+
 // Portrait, with the screen's pins along the bottom edge.
 #define BOARD_LCD_WIDTH     170
 #define BOARD_LCD_HEIGHT    320

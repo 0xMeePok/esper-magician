@@ -73,12 +73,13 @@ function layerNames(container: ParentNode) {
 }
 
 describe('navbar', () => {
-  it('moves between the Pictures and Text pages and marks where you are', async () => {
+  it('moves between the pages and marks where you are', async () => {
     const container = await mount()
     const links = [...container.querySelectorAll<HTMLAnchorElement>('.site-nav a')]
     expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
       ['Pictures', '/'],
       ['Text', '/text'],
+      ['Shots', '/shots'],
     ])
     expect(container.querySelector('[aria-current="page"]')?.textContent).toBe('Text')
     expect(container.textContent).toContain('My designs')
