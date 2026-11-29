@@ -229,20 +229,115 @@
   gap: 8px;
 }
 
-.color-field input[type='color'] {
+.field--color {
+  position: relative;
+}
+
+.color-field__swatch {
   width: 44px;
   height: 32px;
-  padding: 2px;
+  flex: none;
   border: 1px solid var(--color-line);
   border-radius: 6px;
-  background: var(--color-surface);
+  box-shadow: inset 0 0 0 2px var(--color-surface);
   cursor: pointer;
 }
 
+.color-field__swatch:focus-visible,
+.color-picker__swatch:focus-visible,
+.color-picker__area:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
 .color-field__hex {
+  width: 9ch;
   font-family: ui-monospace, Menlo, monospace;
   font-size: 13px;
-  color: var(--color-secondary);
+  text-transform: uppercase;
+}
+
+/* The picker drawn on the page, over what's below it. */
+.color-picker {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  left: 0;
+  width: min(240px, calc(100vw - 32px));
+  margin-top: 6px;
+  padding: 12px;
+  display: grid;
+  gap: 12px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-line);
+  border-radius: 10px;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 18%);
+}
+
+.color-picker__area {
+  position: relative;
+  height: 140px;
+  border-radius: 6px;
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.color-picker__marker {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 45%);
+  transform: translate(-50%, -50%);
+  pointer-events: none;
+}
+
+.color-picker__hue {
+  width: 100%;
+  height: 14px;
+  margin: 0;
+  appearance: none;
+  border-radius: 7px;
+  background: linear-gradient(to right, #f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  cursor: pointer;
+}
+
+.color-picker__hue::-webkit-slider-thumb {
+  width: 16px;
+  height: 16px;
+  appearance: none;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 45%);
+}
+
+.color-picker__hue::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  border: 2px solid #fff;
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 45%);
+}
+
+.color-picker__swatches {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: 6px;
+}
+
+.color-picker__swatch {
+  height: 24px;
+  border: 1px solid var(--color-line);
+  border-radius: 5px;
+  cursor: pointer;
+}
+
+.color-picker__swatch[aria-pressed='true'] {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 1px;
 }
 
 .field-row {

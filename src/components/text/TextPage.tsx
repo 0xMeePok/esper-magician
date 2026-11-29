@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ChangeEvent } from 'react'
+import { wifiEnabled } from '../../features.ts'
 import type { FlashSource } from '../../flash/deviceAsset.ts'
 import { SCENE_PLAYER_VERSION, SCENE_TYPE } from '../../flash/mediaImage.ts'
 import { busy as flashBusy, useFlash } from '../../flash/useFlash.ts'
@@ -445,9 +446,12 @@ export default function TextPage() {
             onSubmitWifi={(ssid, password) => void flash.submitWifi(ssid, password)}
             onSkipWifi={flash.skipWifi}
           />
-          <p className="helper text-page__player-note">
-            Text designs need the screen’s player {SCENE_PLAYER_VERSION} or newer. If yours is older, send once over USB to update it.
-          </p>
+          {/* A USB send installs the newest player, so only Wi-Fi sends can meet an old one. */}
+          {wifiEnabled() ? (
+            <p className="helper text-page__player-note">
+              Text designs need the screen’s player {SCENE_PLAYER_VERSION} or newer. If yours is older, send once over USB to update it.
+            </p>
+          ) : null}
           {flash.usbAvailable || flash.device ? (
             <SerialPanel
               log={flash.log}

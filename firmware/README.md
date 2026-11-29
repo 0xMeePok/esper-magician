@@ -10,8 +10,11 @@ pins, so each gets its own build. Firmware for the wrong board never switches
 the backlight on, and the screen looks dead. The website asks which board you
 have before installing, and the screen prints its board in its boot log.
 
-It shows the picture or GIF the website sends, and lets the website send a new
-one over Wi-Fi:
+It shows the picture or GIF the website sends. **Wi-Fi is off for now**
+(`CONFIG_ESPER_WIFI=n` in `sdkconfig.defaults`): the website sends over USB
+only, and none of the Wi-Fi code below is built in, so the screen never opens a
+hotspot. With it on (and `VITE_WIFI=true` on the website), the website can send
+a new one over Wi-Fi:
 
 - The **first time**, the website installs everything over USB, then gives the
   screen your Wi-Fi details with [Improv Serial](https://www.improv-wifi.com/serial/).

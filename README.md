@@ -22,6 +22,8 @@ The preview on the page uses the same sprites and the same timing code as the pl
 
 ## Put it on my screen
 
+**Wi-Fi is off for now** (`VITE_WIFI` below, and `ESPER_WIFI` in the firmware): every send goes over USB, the site asks for no Wi-Fi details, and the screen never opens a hotspot. The rest of this section is how it works with Wi-Fi on.
+
 **The first time, over USB.** Plug the screen in and click the button. Chrome or Edge shows its device list once; pick the board. The site installs the player and the picture with [esptool-js](https://github.com/espressif/esptool-js) (Espressif's own flasher) over Web Serial, restarts the screen, and asks for the Wi-Fi name and password. Those go to the screen over USB with [Improv Serial](https://www.improv-wifi.com/serial/), and the screen reports its address on the Wi-Fi, which the site remembers.
 
 **Every time after, over Wi-Fi.** The site is on https and the screen serves plain http on the home network, which browsers normally block. Chrome and Edge allow it for requests marked as going to the local network ([Local Network Access](https://developer.chrome.com/blog/local-network-access), with a one-time permission prompt), so "Send over Wi-Fi" posts the picture to the screen straight from the page; the screen answers CORS for this site only (`firmware/main/web.c`). Where the browser won't allow that, the site offers "Send through the screen's page instead": it opens the screen's own page (`firmware/main/receiver.html`) in a small window and hands it the picture with `postMessage`. The computer has to be on the same Wi-Fi.
@@ -66,6 +68,7 @@ Flags are Vite env vars, read at build time in `src/features.ts`.
 
 | Flag | Default | What it does |
 | --- | --- | --- |
+| `VITE_WIFI` | off | Sending over Wi-Fi, setting up the screen's Wi-Fi after a USB send, finding the screen by name and reading its log over Wi-Fi. Off, everything goes over USB. Turn it on together with `CONFIG_ESPER_WIFI=y` in `firmware/sdkconfig.defaults` (then rebuild the firmware), since a screen built without Wi-Fi never joins one. |
 | `VITE_FACTORY_APP` | off | Adds the 640 KB factory app (Wi-Fi + OTA downloader, ASH-33) that holding BOOT goes back to (ASH-32). It uses a different layout (one player slot plus the factory app, 2.43 MB of pictures). |
 
 The factory app itself isn't built yet (ASH-33). With the flag on, the site uses the factory layout, and **Put it on my screen** refuses to install until firmware for that layout is in `public/firmware/`.

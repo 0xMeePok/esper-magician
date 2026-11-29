@@ -1,6 +1,7 @@
 import { useId, useState, type FormEvent } from 'react'
 import { boardFor, boards, type BoardId } from '../boards.ts'
-import { FLASH_COPY, problemMessage } from '../flash/copy.ts'
+import { wifiEnabled } from '../features.ts'
+import { FLASH_COPY, needsChromeMessage, problemMessage } from '../flash/copy.ts'
 import { busy, type ConnectState, type FlashState } from '../flash/useFlash.ts'
 import './flash-panel.css'
 
@@ -34,7 +35,8 @@ function percent(fraction: number): number {
 
 export default function FlashPanel(props: FlashPanelProps) {
   const { state, blocked, usbAvailable } = props
-  const wireless = props.screenUrl !== null
+  const wifi = wifiEnabled()
+  const wireless = wifi && props.screenUrl !== null
   const helperId = useId()
   const working = busy(state)
   const held = working || blocked !== null || state.phase === 'wifi-setup'
@@ -43,15 +45,17 @@ export default function FlashPanel(props: FlashPanelProps) {
 
   // Why a button that looks available can't go yet, said when it's clicked.
   const [why, setWhy] = useState<string | null>(null)
-  let helper: string = wireless ? FLASH_COPY.helperWifi : FLASH_COPY.connectFirst
+  let helper: string = !wifi ? FLASH_COPY.helperUsb : wireless ? FLASH_COPY.helperWifi : FLASH_COPY.connectFirst
   if (blocked) helper = blocked
   else if (why) helper = why
 
   return (
     <section className="flash" aria-label="Put it on your screen">
-      <ScreenConnect {...props} disabled={working} />
+      {wifi ? <ScreenConnect {...props} disabled={working} /> : null}
       <div className="flash__buttons">
-        <SendButton label={FLASH_COPY.sendWifi} disabled={wifiDisabled} describedBy={helperId} onClick={props.onStartWifi} />
+        {wifi ? (
+          <SendButton label={FLASH_COPY.sendWifi} disabled={wifiDisabled} describedBy={helperId} onClick={props.onStartWifi} />
+        ) : null}
         <SendButton
           label={FLASH_COPY.sendUsb}
           disabled={usbDisabled}
@@ -60,7 +64,7 @@ export default function FlashPanel(props: FlashPanelProps) {
             setWhy(null)
             props.onStartUsb()
           }}
-          onBlocked={() => setWhy(!usbAvailable ? FLASH_COPY.needsChrome : props.board === null ? FLASH_COPY.pickBoard : null)}
+          onBlocked={() => setWhy(!usbAvailable ? needsChromeMessage() : props.board === null ? FLASH_COPY.pickBoard : null)}
         />
       </div>
       <p id={helperId} className="helper flash__helper">
@@ -73,9 +77,12 @@ export default function FlashPanel(props: FlashPanelProps) {
             {FLASH_COPY.usbSummary} ·{' '}
             {props.board ? boardFor(props.board).title : FLASH_COPY.pickBoard}
           </summary>
-          <p className="helper">
-            {FLASH_COPY.usbSummaryHelper} {FLASH_COPY.helperUsb}
-          </p>
+          {/* With Wi-Fi off, USB is how every send goes, not only the first. */}
+          {wifi ? (
+            <p className="helper">
+              {FLASH_COPY.usbSummaryHelper} {FLASH_COPY.helperUsb}
+            </p>
+          ) : null}
           <BoardPicker board={props.board} disabled={working} onChoose={props.onChooseBoard} />
         </details>
       ) : null}
@@ -281,14 +288,20 @@ function FlashStatus({ state, onStartScreenPage, onDismiss, onSubmitWifi, onSkip
       )
     }
     case 'wifi-setup':
-      return <WifiForm failed={state.failed} onSubmit={onSubmitWifi} onSkip={onSkipWifi} />
+      return wifiEnabled() ? <WifiForm failed={state.failed} onSubmit={onSubmitWifi} onSkip={onSkipWifi} /> : null
     case 'done':
       return (
         <div className="flash__status flash__status--done flash__status--dismissable" aria-live="polite">
           <DismissButton onClick={onDismiss} />
           <p>{FLASH_COPY.done}</p>
           <p className="helper">
-            {state.route === 'wifi' ? FLASH_COPY.doneSentWifi : state.wifi ? FLASH_COPY.doneWifi : FLASH_COPY.doneNoWifi}
+            {!wifiEnabled()
+              ? FLASH_COPY.doneUsbOnly
+              : state.route === 'wifi'
+                ? FLASH_COPY.doneSentWifi
+                : state.wifi
+                  ? FLASH_COPY.doneWifi
+                  : FLASH_COPY.doneNoWifi}
           </p>
         </div>
       )
