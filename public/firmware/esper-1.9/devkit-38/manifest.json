@@ -30,8 +30,8 @@
         {
           "path": "esper_player.bin",
           "offset": 65536,
-          "size": 260896,
-          "sha256": "a5334a416bb44958084d9e9c834cc537b427afeb06abdfe17b4b52c8c807106c"
+          "size": 261184,
+          "sha256": "45acb2feb29506b11c5967934c44cb33e3e039cb04a8dea03f7c4826c0f55afc"
         }
       ]
     }
