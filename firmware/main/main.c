@@ -2,8 +2,9 @@
 //
 // Shows the picture, GIF or text design in the "media" partition; a design's
 // text scrolls and blinks here on the screen (scene.c). The website writes it
-// over USB the first time, then over Wi-Fi: it hands the picture to a small
-// page this player serves on the home network (web.c).
+// over USB. With Wi-Fi on (ESPER_WIFI, off for now) it can also send over
+// Wi-Fi after the first time: it hands the picture to a small page this player
+// serves on the home network (web.c).
 //
 // Before anything has been sent, or if what's stored is damaged, the screen
 // shows a colour test card. With several pictures stored one after another (a
@@ -19,13 +20,15 @@
 #include "esp_ota_ops.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "logbuf.h"
 #include "media.h"
-#include "network.h"
-#include "nvs_flash.h"
+#include "network.h" // the player's name and version
 #include "screen.h"
 #include "test_card.h"
+#if CONFIG_ESPER_WIFI
+#include "logbuf.h"
+#include "nvs_flash.h"
 #include "web.h"
+#endif
 
 static const char *TAG = "esper";
 
@@ -109,6 +112,7 @@ static bool show_stored(uint32_t *hold_ms)
 
 void app_main(void)
 {
+#if CONFIG_ESPER_WIFI
     logbuf_start(); // so the website can read the log over Wi-Fi (GET /log)
 
     // NVS only holds the Wi-Fi details. If it can't be read (full, a newer
@@ -121,6 +125,7 @@ void app_main(void)
         err = nvs_flash_init();
     }
     ESP_ERROR_CHECK(err);
+#endif
 
     ESP_ERROR_CHECK(screen_init());
     button_init();
@@ -138,8 +143,12 @@ void app_main(void)
     screen_backlight(true);
     ESP_LOGI(TAG, "backlight on: showing %s", picture ? "the picture" : "the test card");
 
+#if CONFIG_ESPER_WIFI
     ESP_ERROR_CHECK(network_start());
     ESP_ERROR_CHECK(web_start());
+#else
+    ESP_LOGI(TAG, "Wi-Fi off in this build: send pictures over USB");
+#endif
 
     // Got this far, so this version works: keep it. With rollback on, a new
     // version that crashes before here goes back to the one before.

@@ -1,4 +1,5 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react'
+import { wifiEnabled } from '../features.ts'
 import { FLASH_COPY } from '../flash/copy.ts'
 import type { WifiLogState } from '../flash/useFlash.ts'
 import {
@@ -52,7 +53,10 @@ export default function SerialPanel(props: SerialPanelProps) {
   const { log, expected, monitoring, busy, onWatch, onRestart, onStop } = props
   const headingId = useId()
   const pre = useRef<HTMLPreElement>(null)
-  const [view, setView] = useState<View>(readView)
+  const wifiOn = wifiEnabled()
+  const [chosenView, setView] = useState<View>(readView)
+  // With Wi-Fi off there are no Wi-Fi lines worth picking out: show everything.
+  const view: View = wifiOn ? chosenView : 'all'
   const checks = useMemo(() => checkBoardLog(log, expected), [log, expected])
   const wifi = useMemo(() => screenWifi(log), [log])
   const shown = useMemo(() => (view === 'wifi' ? log.filter(isWifiLine) : log), [log, view])
@@ -75,9 +79,9 @@ export default function SerialPanel(props: SerialPanelProps) {
   return (
     <section className="serial" aria-labelledby={headingId}>
       <h3 id={headingId}>{FLASH_COPY.serialHeading}</h3>
-      <p className="helper">{FLASH_COPY.serialHelper}</p>
+      <p className="helper">{wifiOn ? FLASH_COPY.serialHelper : FLASH_COPY.serialHelperUsbOnly}</p>
 
-      {heardBoard ? (
+      {heardBoard && wifiOn ? (
         <WifiCard wifi={wifi} knownUrl={props.knownUrl} onUseScreen={props.onUseScreen} />
       ) : null}
 
@@ -99,20 +103,22 @@ export default function SerialPanel(props: SerialPanelProps) {
         </div>
       ) : null}
 
-      <div className="serial__views" role="radiogroup" aria-label={FLASH_COPY.serialViewLabel}>
-        {(['wifi', 'all'] as const).map((option) => (
-          <label key={option} className="serial__view">
-            <input
-              type="radio"
-              name="serial-view"
-              value={option}
-              checked={view === option}
-              onChange={() => chooseView(option)}
-            />
-            {option === 'wifi' ? FLASH_COPY.serialViewWifi : FLASH_COPY.serialViewAll}
-          </label>
-        ))}
-      </div>
+      {wifiOn ? (
+        <div className="serial__views" role="radiogroup" aria-label={FLASH_COPY.serialViewLabel}>
+          {(['wifi', 'all'] as const).map((option) => (
+            <label key={option} className="serial__view">
+              <input
+                type="radio"
+                name="serial-view"
+                value={option}
+                checked={view === option}
+                onChange={() => chooseView(option)}
+              />
+              {option === 'wifi' ? FLASH_COPY.serialViewWifi : FLASH_COPY.serialViewAll}
+            </label>
+          ))}
+        </div>
+      ) : null}
 
       <pre ref={pre} className="serial__log" aria-live="off" tabIndex={0}>
         {shown.length
@@ -157,7 +163,7 @@ export default function SerialPanel(props: SerialPanelProps) {
           </>
         ) : (
           <>
-            {props.knownUrl ? (
+            {props.knownUrl && wifiOn ? (
               <button type="button" className="button button-file" onClick={props.onWatchWifi} disabled={busy}>
                 {FLASH_COPY.serialWatchWifi}
               </button>

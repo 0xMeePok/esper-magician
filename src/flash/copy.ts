@@ -1,3 +1,4 @@
+import { wifiEnabled } from '../features.ts'
 import { TooBigError } from './deviceAsset.ts'
 import { UsbError } from './usb.ts'
 import { WifiError } from './wifi.ts'
@@ -41,6 +42,7 @@ export const FLASH_COPY = {
   doneSentWifi: 'Sent over Wi-Fi.',
   doneWifi: 'Next time you can send it over Wi-Fi.',
   doneNoWifi: 'To change it over Wi-Fi next time, plug it in again and set up Wi-Fi.',
+  doneUsbOnly: 'To change it, plug it in again and send over USB.',
   wifiHeading: 'Change pictures over Wi-Fi next time',
   wifiHelper:
     "Your screen joins your home Wi-Fi (2.4 GHz), so you won't need the cable again. The details go straight to the screen over USB.",
@@ -56,6 +58,7 @@ export const FLASH_COPY = {
   serialHeading: "Your screen's serial output",
   serialHelper:
     "Live from your screen: over USB from the very first line (with esptool's lines while installing), or over Wi-Fi once it's on your Wi-Fi (about its last 100 lines, then each new one).",
+  serialHelperUsbOnly: "Live from your screen over USB, from the very first line (with esptool's lines while installing).",
   serialChecksHeading: 'What the screen reported',
   serialChecksNote:
     "The ESP32 can only report what it sent: nothing is wired back from the screen, so it can't see the glass. If these are ticked but the screen stays dark, the problem is the wiring, power or the screen itself.",
@@ -117,8 +120,21 @@ const MESSAGES: Record<FlashProblem, string> = {
   failed: "The picture didn't reach your screen. Try again.",
 }
 
+/** With Wi-Fi off, USB is the only way: these don't point to Wi-Fi. */
+const USB_ONLY_MESSAGES: Partial<Record<FlashProblem, string>> = {
+  'no-serial': 'Sending to your screen needs Chrome, Edge or Brave on a computer, with the screen plugged in over USB.',
+  'no-port-list':
+    "Nothing was sent: this browser didn't show the list of USB devices to pick your screen from (the Claude app's built-in browser can't). Open this page in Chrome or Edge to send over USB.",
+}
+
 export function problemMessage(problem: FlashProblem, detail?: string): string {
-  return problem === 'failed' && detail ? detail : MESSAGES[problem]
+  if (problem === 'failed' && detail) return detail
+  return (!wifiEnabled() && USB_ONLY_MESSAGES[problem]) || MESSAGES[problem]
+}
+
+/** Why USB can't be used in this browser. */
+export function needsChromeMessage(): string {
+  return problemMessage('no-serial')
 }
 
 /** Turns anything thrown during a send into a plain problem. */

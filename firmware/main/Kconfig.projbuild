@@ -23,6 +23,17 @@ menu "ESPER screen"
             40 MHz works on most screens. Drop to 20 if the picture is
             noisy or garbled.
 
+    config ESPER_WIFI
+        bool "Wi-Fi: change pictures over Wi-Fi"
+        default n
+        help
+            Joins your Wi-Fi so the website can send pictures without the
+            cable, takes the Wi-Fi details over USB (Improv) or from a setup
+            hotspot (ESPER-xxxxxx), and serves the pages the website sends
+            through. Off for now: pictures go over USB only, and the screen
+            never opens a hotspot. Turn it on together with VITE_WIFI on the
+            website (src/features.ts).
+
     config ESPER_SCREEN_BGR
         bool "Screen uses BGR colour order"
         default n

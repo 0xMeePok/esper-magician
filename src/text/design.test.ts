@@ -6,6 +6,7 @@ import { apply, clipFor, isSquare, layerMatrix, moveOnScreen, multiply, orientat
 import { layerRotation, stepFor, wrapLines, MIN_STEP_MS } from './render.ts'
 import { restingTime, designVersion } from './thumbnail.ts'
 import { keepInside, largestSize } from './layout.ts'
+import { hexToHsv, hsvToHex, parseHex } from './color.ts'
 
 const SCREEN = { width: 170, height: 320 }
 
@@ -172,5 +173,22 @@ describe('the screen', () => {
     expect(olderVersion('1.6.0', '1.6.0')).toBe(false)
     expect(olderVersion('1.10.0', '1.6.0')).toBe(false)
     expect(olderVersion('1.6', '1.6.1')).toBe(true)
+  })
+})
+
+describe('colours', () => {
+  it('reads hex codes however they are typed', () => {
+    expect(parseHex('#FF9F1A')).toBe('#ff9f1a')
+    expect(parseHex(' abc ')).toBe('#aabbcc')
+    expect(parseHex('#12345')).toBeNull()
+    expect(parseHex('red')).toBeNull()
+  })
+
+  it('turns a colour into hue, strength and brightness and back, unchanged', () => {
+    for (const hex of ['#000000', '#ffffff', '#ff3b6b', '#ff9f1a', '#2ee6ff', '#808080', '#123456']) {
+      expect(hsvToHex(hexToHsv(hex))).toBe(hex)
+    }
+    expect(hexToHsv('#00ff00')).toEqual({ h: 120, s: 1, v: 1 })
+    expect(hsvToHex({ h: 240, s: 1, v: 0.5 })).toBe('#000080')
   })
 })

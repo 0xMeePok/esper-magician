@@ -5,6 +5,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import App from './App.tsx'
 import { listDesigns } from './text/designsDb.ts'
+import { hexToHsv, hsvToHex } from './text/color.ts'
 import { keepDraft } from './text/draft.ts'
 
 let root: Root | null = null
@@ -181,6 +182,42 @@ describe('Text page', () => {
     const slider = container.querySelector<HTMLInputElement>('input[type="range"][max="100"][min="10"]')!
     await type(slider, '40')
     expect(container.querySelector<HTMLCanvasElement>('.design-preview__canvas')!.style.filter).toBe('brightness(0.4)')
+  })
+
+  it('changes colours as they are picked on the page, or typed as a hex code', async () => {
+    const container = await mount()
+    const swatch = container.querySelector<HTMLButtonElement>('[aria-label="Choose background"]')!
+    const hex = swatch.nextElementSibling as HTMLInputElement
+    expect(hex.value).toBe('#000000')
+
+    await click(swatch)
+    expect(swatch.getAttribute('aria-expanded')).toBe('true')
+    await click(container.querySelector<HTMLButtonElement>('.color-picker [aria-label="#2EE6FF"]')!)
+    expect(hex.value).toBe('#2EE6FF')
+    expect(container.textContent).toContain('Changes not saved yet.')
+
+    // Moving the hue keeps the strength and brightness.
+    await type(container.querySelector<HTMLInputElement>('.color-picker__hue')!, '120')
+    const { s, v } = hexToHsv('#2ee6ff')
+    expect(hex.value).toBe(hsvToHex({ h: 120, s, v }).toUpperCase())
+
+    await act(async () => {
+      swatch.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+    })
+    expect(container.querySelector('.color-picker')).toBeNull()
+
+    await type(hex, '#123456')
+    expect(hex.value).toBe('#123456')
+    expect(swatch.style.background).not.toBe('')
+    // Half a code waits; leaving the box with a short code still counts.
+    await type(hex, 'f0')
+    expect(hex.value).toBe('f0')
+    await type(hex, 'f00')
+    await act(async () => {
+      hex.dispatchEvent(new FocusEvent('focusout', { bubbles: true }))
+    })
+    await settle()
+    expect(hex.value).toBe('#FF0000')
   })
 
   it("won't send until there's something to show", async () => {

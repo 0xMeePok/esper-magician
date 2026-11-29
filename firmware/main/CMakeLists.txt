@@ -1,9 +1,17 @@
+set(srcs "main.c" "screen.c" "test_card.c" "media.c" "media_format.c" "gif_decoder.c"
+         "scene.c" "scene_format.c")
+set(pages "")
+# Wi-Fi (ESPER_WIFI, off for now): joining it, its setup hotspot and the pages
+# the website sends through. Left out, none of the Wi-Fi stack is linked in.
+if(CONFIG_ESPER_WIFI)
+    list(APPEND srcs "network.c" "improv.c" "web.c" "dns.c" "logbuf.c")
+    list(APPEND pages "receiver.html" "setup.html")
+endif()
+
 idf_component_register(
-    SRCS "main.c" "screen.c" "test_card.c" "media.c" "media_format.c" "gif_decoder.c"
-         "scene.c" "scene_format.c"
-         "network.c" "improv.c" "web.c" "dns.c" "logbuf.c"
+    SRCS ${srcs}
     INCLUDE_DIRS "."
-    EMBED_TXTFILES "receiver.html" "setup.html"
+    EMBED_TXTFILES ${pages}
 )
 
 # These loops run for every pixel of every frame: build them for speed, not size.

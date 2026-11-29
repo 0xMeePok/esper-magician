@@ -15,7 +15,12 @@ CONFIG_COMPILER_OPTIMIZATION_SIZE=y
 # A new player version that doesn't start properly goes back to the one before.
 CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 
-# Wi-Fi: a station on the home network, plus a setup hotspot when there isn't one.
+# Wi-Fi is off for now: pictures go over USB only, and the screen never opens a
+# hotspot. To turn it back on, set this to y and VITE_WIFI=true on the website
+# (src/features.ts).
+CONFIG_ESPER_WIFI=n
+
+# Wi-Fi, when on: a station on the home network, plus a setup hotspot when there isn't one.
 CONFIG_ESP_WIFI_SOFTAP_SUPPORT=y
 # Phones send long headers when they check for a sign-in page on the hotspot.
 CONFIG_HTTPD_MAX_REQ_HDR_LEN=1024

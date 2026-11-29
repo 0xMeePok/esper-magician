@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { readBoard, saveBoard, type BoardId } from '../boards.ts'
+import { wifiEnabled } from '../features.ts'
 import type { Size } from '../crop.ts'
 import { flashLayout, partition } from '../flashLayout.ts'
 import { problemFor, type FlashProblem } from './copy.ts'
@@ -95,7 +96,8 @@ type Options = {
 
 export function useFlash({ screen, budget, source, identity }: Options) {
   const [state, setState] = useState<FlashState>({ phase: 'idle' })
-  const [device, setDevice] = useState<KnownDevice | null>(() => readKnownDevice())
+  // With Wi-Fi off there's no screen on the Wi-Fi to send to, even one remembered from before.
+  const [device, setDevice] = useState<KnownDevice | null>(() => (wifiEnabled() ? readKnownDevice() : null))
   const [board, setBoard] = useState<BoardId | null>(() => readBoard())
   const [log, setLog] = useState<LogLine[]>([])
   const [expected, setExpected] = useState<Expected | null>(null)
@@ -157,7 +159,7 @@ export function useFlash({ screen, budget, source, identity }: Options) {
    * lines), then each new line. Stops after a few misses in a row.
    */
   function startWifiLog(known: KnownDevice | null = readKnownDevice()) {
-    if (!known) return
+    if (!known || !wifiEnabled()) return
     const run = ++wifiLogRun.current
     const lines = new LineBuffer()
     let since = 0
@@ -210,6 +212,7 @@ export function useFlash({ screen, budget, source, identity }: Options) {
   }, [])
 
   const remember = useCallback((urls: string[]) => {
+    if (!wifiEnabled()) return null
     const found = deviceFromUrls(urls)
     if (found) {
       saveKnownDevice(found)
@@ -286,6 +289,11 @@ export function useFlash({ screen, budget, source, identity }: Options) {
       setState({ phase: 'restarting' })
       // Restarts the screen out of the flasher and reads its boot log from the first line.
       const open = await openLink(driver, port, true)
+      if (!wifiEnabled()) {
+        // Nothing to set up: the screen shows it as soon as it starts, and its log keeps coming.
+        setState({ phase: 'done', route: 'usb', wifi: false })
+        return
+      }
       const urls = await open.waitForPlayer()
       // The port stays open afterwards, so the log keeps coming until the person stops it.
       if (remember(urls)) setState({ phase: 'done', route: 'usb', wifi: true })
@@ -379,6 +387,7 @@ export function useFlash({ screen, budget, source, identity }: Options) {
   }
 
   function startWifi() {
+    if (!wifiEnabled()) return
     const known = readKnownDevice()
     if (known) run(() => sendWirelessly(known))
   }
@@ -389,12 +398,14 @@ export function useFlash({ screen, budget, source, identity }: Options) {
   }
 
   function startScreenPage() {
+    if (!wifiEnabled()) return
     const known = readKnownDevice()
     if (known) run(() => sendThroughScreenPage(known))
   }
 
   /** Finds the screen from what was typed, checks it's there, and sends over Wi-Fi to it from now on. */
   async function connectScreen(input: string) {
+    if (!wifiEnabled()) return
     const url = screenAddress(input)
     if (!url) {
       setConnect({ status: 'failed', url: null, problem: 'bad-address' })
