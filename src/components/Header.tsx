@@ -10,6 +10,10 @@ const COPY: Record<PageId, { tagline: string; subtitle: string }> = {
     tagline: 'Make a sign: scrolling, neon or LED text, with pictures if you like.',
     subtitle: 'Place it, colour it and set it moving, save it to change later, then send it to your screen.',
   },
+  shots: {
+    tagline: 'A shot counter: every tip of the glass counts one.',
+    subtitle: 'The beer sloshes with each tip and the screen gets groggier as the count climbs. Set or reset the count here.',
+  },
 }
 
 export default function Header({ page }: { page: PageId }) {

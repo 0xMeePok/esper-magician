@@ -1,7 +1,11 @@
 import PicturesPage from './PicturesPage.tsx'
+import ShotsPage from './components/shots/ShotsPage.tsx'
 import TextPage from './components/text/TextPage.tsx'
 import { usePage } from './route.ts'
 
 export default function App() {
-  return usePage() === 'text' ? <TextPage /> : <PicturesPage />
+  const page = usePage()
+  if (page === 'text') return <TextPage />
+  if (page === 'shots') return <ShotsPage />
+  return <PicturesPage />
 }

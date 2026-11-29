@@ -10,6 +10,14 @@ import { FONTS, type FontId } from './fonts.ts'
  */
 export type Orientation = 0 | 90 | 180 | 270
 
+/** The ways the screen can stand, as both the Text and Shots pages offer them. */
+export const ORIENTATION_CHOICES: readonly { value: `${Orientation}`; label: string; title: string }[] = [
+  { value: '0', label: 'Upright', title: 'Upright, pins at the bottom' },
+  { value: '90', label: 'Sideways ↺', title: 'Turned left, pins on the right' },
+  { value: '270', label: 'Sideways ↻', title: 'Turned right, pins on the left' },
+  { value: '180', label: 'Upside down', title: 'Pins at the top' },
+]
+
 export type TextEffect = 'plain' | 'neon' | 'led'
 export type ScrollDirection = 'none' | 'left' | 'right' | 'up' | 'down'
 export type BlinkSpeed = 'off' | 'slow' | 'fast'

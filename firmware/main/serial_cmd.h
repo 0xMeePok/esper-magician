@@ -1,0 +1,16 @@
+// Short text commands from the website over USB, one per line:
+//   shots N        set the shot counter to N (0..999)
+//   shots drink N  pour another drink (0 beer, 1 tequila, 2 cognac, 3 blue cocktail)
+//   shots turn N   stand it another way up (quarter turns, see shots_core.h)
+//   shots?         say the count, drink and way up in the log
+// The answers are log lines ("shots: count N", "shots: drink beer, turn 0").
+#pragma once
+
+#include <stdint.h>
+#include "esp_err.h"
+
+// Listens on the USB serial port. With Wi-Fi on, network.c listens instead
+// (for Improv) and hands every byte to serial_cmd_feed().
+esp_err_t serial_cmd_start(void);
+
+void serial_cmd_feed(uint8_t byte);

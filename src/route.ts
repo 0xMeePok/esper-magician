@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from 'react'
 export const PAGES = [
   { id: 'pictures', path: '/', label: 'Pictures' },
   { id: 'text', path: '/text', label: 'Text' },
+  { id: 'shots', path: '/shots', label: 'Shots' },
 ] as const
 
 export type PageId = (typeof PAGES)[number]['id']

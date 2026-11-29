@@ -12,6 +12,7 @@ import {
   MAX_LAYERS,
   newDesign,
   newTextLayer,
+  ORIENTATION_CHOICES,
   type Design,
   type DesignMedia,
   type Layer,
@@ -34,13 +35,6 @@ import LayerEditor from './LayerEditor.tsx'
 import LayersList from './LayersList.tsx'
 import { Choice, ColorField, Slider } from './controls.tsx'
 import './text-page.css'
-
-const ORIENTATIONS: readonly { value: `${Orientation}`; label: string; title: string }[] = [
-  { value: '0', label: 'Upright', title: 'Upright, pins at the bottom' },
-  { value: '90', label: 'Sideways ↺', title: 'Turned left, pins on the right' },
-  { value: '270', label: 'Sideways ↻', title: 'Turned right, pins on the left' },
-  { value: '180', label: 'Upside down', title: 'Pins at the top' },
-]
 
 /** Loads the pictures a design uses, reusing those already loaded. */
 async function loadSources(media: readonly DesignMedia[], have: ReadonlyMap<string, MediaSource>) {
@@ -399,7 +393,7 @@ export default function TextPage() {
               </label>
               <input id="design-name" value={design.name} onChange={(event) => update((current) => ({ ...current, name: event.target.value }))} />
             </div>
-            <Choice label="How the screen stands" value={`${design.orientation}` as `${Orientation}`} options={ORIENTATIONS} onChange={(value) => setOrientation(Number(value) as Orientation)} />
+            <Choice label="How the screen stands" value={`${design.orientation}` as `${Orientation}`} options={ORIENTATION_CHOICES} onChange={(value) => setOrientation(Number(value) as Orientation)} />
             <ColorField label="Background" value={design.background} onChange={(background) => update((current) => ({ ...current, background }))} />
             <div>
               <Slider

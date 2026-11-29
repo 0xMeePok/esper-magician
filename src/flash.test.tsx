@@ -102,6 +102,7 @@ function fakeDriver(fakes: Fakes = {}): FlashDriver {
             return URLS
           }),
         close: async () => record('closeImprov'),
+        sendLine: async (text: string) => record('sendLine', text),
       }
     },
     openScreenWindow: () => {

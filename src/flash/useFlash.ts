@@ -35,7 +35,7 @@ export type FlashDriver = {
   openImprov: (
     port: SerialPort,
     options: LinkOptions,
-  ) => Promise<Pick<ImprovLink, 'waitForPlayer' | 'joinWifi' | 'restart' | 'close'>>
+  ) => Promise<Pick<ImprovLink, 'waitForPlayer' | 'joinWifi' | 'restart' | 'close' | 'sendLine'>>
   sendInPage: typeof sendInPage
   findScreen: typeof findScreen
   readLog: typeof readLog
@@ -332,6 +332,18 @@ export function useFlash({ screen, budget, source, identity }: Options) {
     await link.current?.restart().catch(() => {})
   }
 
+  /** Sends one of the player's commands over the open USB link. False when there isn't one. */
+  async function sendLine(text: string): Promise<boolean> {
+    const open = link.current
+    if (!open) return false
+    try {
+      await open.sendLine(text)
+      return true
+    } catch {
+      return false
+    }
+  }
+
   /** Every time after: send straight to the screen on the Wi-Fi, from this page. */
   async function sendWirelessly(known: KnownDevice) {
     const driver = activeDriver
@@ -487,6 +499,7 @@ export function useFlash({ screen, budget, source, identity }: Options) {
     useScreen: (url: string, localUrl: string | null) => void remember([url, ...(localUrl ? [localUrl] : [])]),
     watchSerial: () => void watchSerial(),
     restartScreen: () => void restartScreen(),
+    sendLine,
     stopSerial: () => void closeLink(),
   }
 }
