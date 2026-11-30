@@ -89,6 +89,7 @@ export type FlashProblem =
   | 'too-big'
   | 'busy'
   | 'no-response'
+  | 'stalled'
   | 'wrong-chip'
   | 'unplugged'
   | 'verify-failed'
@@ -104,6 +105,8 @@ const MESSAGES: Record<FlashProblem, string> = {
     'Your browser blocked the small window that talks to your screen. Allow pop-ups for this site, then try again.',
   'too-big': 'This is too big for your screen, even with strong compression.',
   busy: "Another app is using your screen's USB connection. Close it (for example a serial monitor), then try again.",
+  stalled:
+    "Your screen stopped answering part way through, so nothing changed. Close any other tab or app using the screen's USB, unplug it, plug it back in, and try again.",
   'no-response':
     "Your screen didn't answer. Unplug it, plug it back in, and try again. If that doesn't work, hold the BOOT button on the board while you click.",
   'wrong-chip': "That device isn't an ESPER screen. Pick the ESP32 board in the list.",

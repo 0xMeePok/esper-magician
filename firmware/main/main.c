@@ -137,6 +137,10 @@ void app_main(void)
     ESP_LOGI(TAG, "board %s: %s, BLK GPIO %d, button GPIO %d", BOARD_ID, BOARD_NAME,
              BOARD_LCD_PIN_BL, BOARD_PIN_BUTTON);
 
+    // Listen for the website before drawing: the clock asks it for the time as
+    // soon as it is drawn, and the answer comes back within milliseconds.
+    ESP_ERROR_CHECK(serial_cmd_start());
+
     uint32_t hold;
     media_lock();
     bool picture = show_stored(&hold);
@@ -150,7 +154,6 @@ void app_main(void)
 #else
     ESP_LOGI(TAG, "Wi-Fi off in this build: send pictures over USB");
 #endif
-    ESP_ERROR_CHECK(serial_cmd_start()); // "shots N" from the website
 
     // Got this far, so this version works: keep it. With rollback on, a new
     // version that crashes before here goes back to the one before.

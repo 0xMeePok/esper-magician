@@ -13,7 +13,7 @@
 static const char *TAG = "clock";
 
 #define BAND_ROWS 80
-#define ASK_EVERY_MS 15000 // while it doesn't know the time, it says so this often
+#define ASK_EVERY_MS 5000 // while it doesn't know the time, it says so this often
 
 // The time: set over USB, then counted on from the ESP32's own timer.
 static portMUX_TYPE s_time_lock = portMUX_INITIALIZER_UNLOCKED;
