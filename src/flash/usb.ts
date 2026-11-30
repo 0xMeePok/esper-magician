@@ -13,7 +13,7 @@ export const USB_FILTERS: SerialPortFilter[] = [
 const FLASH_BAUD = 460800
 const IMPROV_BAUD = 115200
 
-export type UsbProblem = 'busy' | 'no-response' | 'wrong-chip' | 'unplugged' | 'verify-failed'
+export type UsbProblem = 'busy' | 'no-response' | 'stalled' | 'wrong-chip' | 'unplugged' | 'verify-failed'
 
 export class UsbError extends Error {
   readonly problem: UsbProblem
@@ -60,16 +60,57 @@ function chipName(name: string): string {
  * `onLog`. The screen stays in the flasher until `ImprovLink.open` restarts it, so its whole boot
  * log can be read. `onProgress` gets 0–1 across all parts.
  */
+/** A send that neither moves on nor says anything for this long has stalled. */
+export const STALL_MS = 25000
+
 export async function writeOverUsb(
   port: SerialPort,
   firmware: Pick<Firmware, 'chipFamily' | 'parts'>,
   onProgress: (fraction: number) => void,
   onLog: (text: string) => void = () => {},
+  stallMs = STALL_MS,
 ): Promise<void> {
   const { ESPLoader, Transport } = await import('esptool-js')
   const transport = new Transport(port, false)
-  const parts = firmware.parts
+  // The flasher can wait forever on a screen that stopped answering (it showed as "0%" for good):
+  // give up after a long silence, let go of the port, and say so.
+  let stallTimer: ReturnType<typeof setTimeout> | undefined
+  let rejectStall: (error: Error) => void = () => {}
+  const stalled = new Promise<never>((_, reject) => {
+    rejectStall = reject
+  })
+  const alive = () => {
+    clearTimeout(stallTimer)
+    stallTimer = setTimeout(() => rejectStall(new UsbError('stalled', `Nothing from the screen for ${Math.round(stallMs / 1000)} s.`)), stallMs)
+  }
+  alive()
+  const progress = (fraction: number) => {
+    alive()
+    onProgress(fraction)
+  }
+  const log = (text: string) => {
+    alive()
+    onLog(text)
+  }
   try {
+    await Promise.race([stalled, flash(ESPLoader, transport, firmware, progress, log)])
+  } finally {
+    clearTimeout(stallTimer)
+    // A stuck flasher can't always let go by itself: don't wait on it for long.
+    await Promise.race([transport.disconnect().catch(() => {}), new Promise((resolve) => setTimeout(resolve, 2000))])
+    await port.close().catch(() => {})
+  }
+}
+
+async function flash(
+  ESPLoader: typeof import('esptool-js').ESPLoader,
+  transport: InstanceType<typeof import('esptool-js').Transport>,
+  firmware: Pick<Firmware, 'chipFamily' | 'parts'>,
+  onProgress: (fraction: number) => void,
+  onLog: (text: string) => void,
+): Promise<void> {
+  const parts = firmware.parts
+  {
     const loader = new ESPLoader({
       transport,
       baudrate: FLASH_BAUD,
@@ -111,8 +152,6 @@ export async function writeOverUsb(
       throw error
     }
     onProgress(1)
-  } finally {
-    await transport.disconnect().catch(() => {})
   }
 }
 
