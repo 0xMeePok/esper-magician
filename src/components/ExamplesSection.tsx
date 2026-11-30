@@ -1,6 +1,7 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
 import { examples, nextExampleIndex, ON_THE_SCREEN, SELECTED } from '../examples.ts'
 import type { ItemStatus } from '../flash/onScreen.ts'
+import CalloutFields from './CalloutFields.tsx'
 
 type ExamplesSectionProps = {
   selectedId: string | null
@@ -87,6 +88,7 @@ export default function ExamplesSection({ selectedId, statusFor, onSelect }: Exa
           )
         })}
       </div>
+      {selectedId === 'callout' ? <CalloutFields /> : null}
     </section>
   )
 }

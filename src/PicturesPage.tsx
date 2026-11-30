@@ -15,7 +15,10 @@ import { useCompression } from './compress/useCompression.ts'
 import { exampleById } from './examples.ts'
 import { FLASH_COPY } from './flash/copy.ts'
 import type { FlashSource } from './flash/deviceAsset.ts'
-import { infoCardPicture } from './flash/infoCard.ts'
+import { calloutPicture } from './callout.ts'
+import { usesTwelveHourClock } from './clock.ts'
+import { packClock } from './clock/clockCore.ts'
+import { CLOCK_TYPE } from './flash/mediaImage.ts'
 import { assetIdentity, itemStatus } from './flash/onScreen.ts'
 import { busy as flashBusy, useFlash } from './flash/useFlash.ts'
 import { mediaBudget } from './flashLayout.ts'
@@ -35,8 +38,7 @@ export default function PicturesPage() {
   const showOriginal = compression.state.visible && compression.state.showingOriginal
   const editorOpen = editing && current !== null
   const asset = content.assetFor(screenId)
-  const selectedExample = asset?.kind === 'example' ? exampleById(asset.id) : undefined
-  const flashBlocked = !asset ? FLASH_COPY.nothing : selectedExample?.kind === 'clock' ? FLASH_COPY.clock : null
+  const flashBlocked = !asset ? FLASH_COPY.nothing : null
   const selected = assetIdentity(asset, content.selectedId)
   const flash = useFlash({
     screen,
@@ -61,14 +63,14 @@ export default function PicturesPage() {
         : { kind: 'convert', blob: now.blob, animated: now.animated, crop: now.crop }
     }
     const example = exampleById(now.id)
-    if (!example || example.kind === 'clock') throw new Error(FLASH_COPY.clock)
-    if (example.kind === 'card') {
-      return { kind: 'convert', blob: await infoCardPicture(screen), animated: false, crop: null }
+    if (!example) throw new Error(FLASH_COPY.nothing)
+    if (example.kind === 'clock') {
+      // The screen draws the clock itself; this site tells it the time once it starts.
+      const offset = -new Date().getTimezoneOffset()
+      const payload = packClock(usesTwelveHourClock(), offset, Math.floor(Date.now() / 1000))
+      return { kind: 'ready', blob: new Blob([payload.slice().buffer], { type: CLOCK_TYPE }), type: CLOCK_TYPE }
     }
-    if (!('src' in example)) throw new Error(FLASH_COPY.clock)
-    const response = await fetch(example.src)
-    if (!response.ok) throw new Error("The example couldn't be loaded.")
-    return { kind: 'convert', blob: await response.blob(), animated: example.kind === 'animation', crop: null }
+    return { kind: 'convert', blob: await calloutPicture(screen), animated: false, crop: null }
   }
 
   useEffect(() => {

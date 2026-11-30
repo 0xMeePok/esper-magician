@@ -134,10 +134,10 @@ describe('Crop button (ASH-29)', () => {
     await click(button)
     expect(dialog()).toBeNull()
 
-    const photoFrame = [...container.querySelectorAll('[role="radio"]')].find((node) =>
-      node.textContent?.includes('Photo frame'),
+    const clock = [...container.querySelectorAll('[role="radio"]')].find((node) =>
+      node.textContent?.includes('Digital clock'),
     )
-    await click(photoFrame)
+    await click(clock)
     await settle()
     expect(cropButton()?.getAttribute('aria-disabled')).toBe('true')
     expect(container.textContent).toContain(CROP_DISABLED_HELPER)

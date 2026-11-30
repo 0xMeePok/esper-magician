@@ -1,5 +1,5 @@
 set(srcs "main.c" "screen.c" "test_card.c" "media.c" "media_format.c" "gif_decoder.c"
-         "scene.c" "scene_format.c" "shots.c" "shots_core.c" "serial_cmd.c")
+         "scene.c" "scene_format.c" "shots.c" "shots_core.c" "serial_cmd.c" "clock.c" "clock_core.c")
 set(pages "")
 # Wi-Fi (ESPER_WIFI, off for now): joining it, its setup hotspot and the pages
 # the website sends through. Left out, none of the Wi-Fi stack is linked in.

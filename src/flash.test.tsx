@@ -7,7 +7,8 @@ import App from './App.tsx'
 import { BOARD_STORAGE_KEY } from './boards.ts'
 import { FLASH_COPY } from './flash/copy.ts'
 import { DEVICE_STORAGE_KEY, readKnownDevice } from './flash/deviceStore.ts'
-import { readMediaHeader } from './flash/mediaImage.ts'
+import { parseClock } from './clock/clockCore.ts'
+import { CLOCK_TYPE, readMediaHeader } from './flash/mediaImage.ts'
 import { browserDriver, setFlashDriver, type FlashDriver } from './flash/useFlash.ts'
 import { UsbError } from './flash/usb.ts'
 import { WifiError } from './flash/wifi.ts'
@@ -217,20 +218,36 @@ describe('put it on my screen (ASH-19)', () => {
     vi.stubEnv('VITE_WIFI', 'true')
   })
 
-  it('waits for something to send, and never offers the clock', async () => {
+  it('waits for something to send', async () => {
     setFlashDriver(fakeDriver())
-    const container = await mount()
+    await mount()
     expect(usbButton()?.getAttribute('aria-disabled')).toBe('true')
     expect(wifiButton()?.getAttribute('aria-disabled')).toBe('true')
     expect(flashText()).toContain(FLASH_COPY.nothing)
+    await click(usbButton())
+    expect(calls.choosePort).toBeUndefined()
+  })
 
+  it('sends the clock for the screen to draw, then tells it the time when it asks', async () => {
+    setFlashDriver(
+      fakeDriver({
+        boardOutput: () => ['I (480) media: Clock, 16 bytes, CRC 0x01020304 OK', 'I (520) clock: needs the time: connect over USB', ''].join('\r\n'),
+      }),
+    )
+    const container = await mount()
     const clock = [...container.querySelectorAll('[role="radio"]')].find((row) => row.textContent?.includes('Digital clock'))
     await click(clock)
     await settle()
-    expect(usbButton()?.getAttribute('aria-disabled')).toBe('true')
-    expect(flashText()).toContain(FLASH_COPY.clock)
+    expect(usbButton()?.getAttribute('aria-disabled')).toBeNull()
     await click(usbButton())
-    expect(calls.choosePort).toBeUndefined()
+    await settle(60)
+    // Sent as it is (the screen draws the clock), with this computer's time zone.
+    const [source] = calls.prepare![0]! as [{ kind: string; type: string; blob: Blob }]
+    expect(source).toMatchObject({ kind: 'ready', type: CLOCK_TYPE })
+    expect(parseClock(new Uint8Array(await source.blob.arrayBuffer()))?.offsetMin).toBe(-new Date().getTimezoneOffset())
+    // The screen asked for the time: it gets this computer's, once.
+    expect(calls.sendLine).toHaveLength(1)
+    expect(String(calls.sendLine![0]![0])).toMatch(new RegExp(`^time \\d{13} ${-new Date().getTimezoneOffset()}$`))
   })
 
   it('installs over USB the first time, sets up Wi-Fi, and remembers the screen', async () => {
@@ -310,8 +327,8 @@ describe('put it on my screen (ASH-19)', () => {
     await settle()
     expect(flashText()).toContain(FLASH_COPY.done)
 
-    const photo = [...container.querySelectorAll('[role="radio"]')].find((row) => row.textContent?.includes('Photo frame'))
-    await click(photo)
+    const callout = [...container.querySelectorAll('[role="radio"]')].find((row) => row.textContent?.includes('Callout'))
+    await click(callout)
     await settle()
     expect(flashText()).not.toContain(FLASH_COPY.done)
   })

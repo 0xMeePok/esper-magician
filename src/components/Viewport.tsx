@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import './board-screen.css'
 import { cropImageLayout, drawLayout } from '../crop.ts'
-import DigitalClock from './DigitalClock.tsx'
-import InfoCard from './InfoCard.tsx'
+import CalloutPreview from './CalloutPreview.tsx'
+import ClockPreview from './ClockPreview.tsx'
 import {
   EMPTY_MESSAGE,
   LOADING_MESSAGE,
@@ -108,9 +108,9 @@ function ViewportInterior({
 
   if (state.status === 'layout') {
     return state.layout === 'clock' ? (
-      <DigitalClock width={width} height={height} />
+      <ClockPreview width={width} height={height} />
     ) : (
-      <InfoCard width={width} height={height} />
+      <CalloutPreview width={width} height={height} />
     )
   }
 

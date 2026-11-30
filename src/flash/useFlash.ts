@@ -138,6 +138,20 @@ export function useFlash({ screen, budget, source, identity }: Options) {
     setOnScreenState(value)
   }, [])
 
+  // The digital clock asks for the time when it doesn't know it (after a send or a power cut): answer
+  // over the open USB link, from whichever page is open.
+  const answeredClock = useRef<LogLine | null>(null)
+  useEffect(() => {
+    let asked: LogLine | null = null
+    for (let i = log.length - 1; i >= 0 && !asked; i--) {
+      if (log[i]!.source === 'board' && /clock: needs the time/.test(log[i]!.text)) asked = log[i]!
+    }
+    if (!asked || asked === answeredClock.current || !link.current) return
+    answeredClock.current = asked
+    const now = new Date()
+    void link.current.sendLine(`time ${now.getTime()} ${-now.getTimezoneOffset()}`).catch(() => {})
+  }, [log])
+
   // The screen's own log has the final say: it reports the CRC of the picture it stored.
   useEffect(() => {
     const reported = reportedPicture(log)

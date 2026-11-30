@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="96" viewBox="0 0 128 96">
+  <rect width="128" height="96" fill="#EFF6FF"/>
+  <circle cx="64" cy="26" r="14" fill="#0F766E"/>
+  <text x="64" y="32" fill="#FFFFFF" font-family="system-ui, sans-serif" font-size="16" font-weight="700" text-anchor="middle">A</text>
+  <text x="64" y="58" fill="#111111" font-family="system-ui, sans-serif" font-size="14" font-weight="700" text-anchor="middle">Alex</text>
+  <rect x="56" y="64" width="16" height="2" fill="#0F766E"/>
+  <text x="64" y="80" fill="#4A4A4A" font-family="system-ui, sans-serif" font-size="9" text-anchor="middle">Host tonight</text>
+</svg>

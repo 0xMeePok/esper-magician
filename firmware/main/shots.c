@@ -338,6 +338,9 @@ esp_err_t shots_next(uint32_t *delay_ms)
         s_report = false;
         ESP_LOGI(TAG, "count %d", s_shots->count);
         log_look();
+        // To check the wiring: low while the ball closes the switch (standing up).
+        ESP_LOGI(TAG, "tilt switch (GPIO %d) reads %s now", BOARD_PIN_TILT,
+                 tipped_now() ? "tipped (open)" : "upright (closed)");
     }
     read_tilt(now);
     shots_advance(s_shots, (uint32_t)((now - s_start_us) / 1000));

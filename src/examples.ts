@@ -5,55 +5,28 @@ type ExampleDetails = {
   thumbnail: string
 }
 
-/** A bitmap shown with the contain framing rule. */
-export type BitmapExample = ExampleDetails & {
-  kind: 'still' | 'animation'
-  src: string
+/** Laid out to the screen's exact pixels: the clock drawn by the screen, the callout as a picture. */
+export type Example = ExampleDetails & {
+  kind: 'clock' | 'callout'
 }
-
-/** Laid out to the selected screen's exact pixels. */
-export type LayoutExample = ExampleDetails & {
-  kind: 'clock' | 'card'
-}
-
-export type Example = BitmapExample | LayoutExample
 
 export const ON_THE_SCREEN = 'On the screen'
 export const SELECTED = 'Selected'
 
-export const INFO_CARD_TITLE = 'Today'
-export const INFO_CARD_LINE = 'Sunny and warm'
-
 export const examples: Example[] = [
-  {
-    id: 'photo-frame',
-    title: 'Photo frame',
-    description: 'A still picture that fills the screen.',
-    thumbnail: '/examples/photo-frame.jpg',
-    kind: 'still',
-    src: '/examples/photo-frame.jpg',
-  },
-  {
-    id: 'animation-loop',
-    title: 'Animation loop',
-    description: 'A short animation that plays over and over.',
-    thumbnail: '/examples/animation-loop-thumb.png',
-    kind: 'animation',
-    src: '/examples/animation-loop.gif',
-  },
   {
     id: 'digital-clock',
     title: 'Digital clock',
-    description: 'A large, easy-to-read clock for the screen.',
+    description: 'A big, easy-to-read clock. This site sets its time over USB.',
     thumbnail: '/examples/digital-clock-thumb.svg',
     kind: 'clock',
   },
   {
-    id: 'info-card',
-    title: 'Info card',
-    description: 'A simple card with a title, a short line, and an icon.',
-    thumbnail: '/examples/info-card-thumb.svg',
-    kind: 'card',
+    id: 'callout',
+    title: 'Callout',
+    description: 'A name and a short description, typed below.',
+    thumbnail: '/examples/callout-thumb.svg',
+    kind: 'callout',
   },
 ]
 

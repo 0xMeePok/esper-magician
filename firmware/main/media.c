@@ -4,9 +4,11 @@
 #include <string.h>
 #include "board.h"
 #include "esp32/rom/tjpgd.h"
+#include "clock.h"
 #include "esp_check.h"
 #include "esp_log.h"
 #include "esp_partition.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "gif_decoder.h"
@@ -32,11 +34,29 @@ static volatile bool s_changed;
 static gif_t *s_gif;     // allocated while an animation is loaded
 static int s_ox, s_oy;   // where the picture's top-left corner sits on the screen
 
-// Rows collected before they go to the screen together.
+// Rows collected before they go to the screen together (a GIF without its
+// own copy, below).
 static struct {
     int x, y, w, rows;
     uint16_t px[BOARD_LCD_WIDTH * BAND_ROWS];
 } s_band;
+
+// A GIF is decoded into its own copy of the picture, a frame ahead of the
+// screen. When a frame is due, what it changed goes out in one go, so no frame
+// trickles onto the glass while it is being worked out (that showed as
+// tearing) and each one starts on time. Without the memory for it, rows go
+// straight to the screen as before.
+static uint16_t *s_canvas;
+static struct {
+    int x0, y0, x1, y1; // what the waiting frame changed; empty when x1 <= x0
+} s_dirty;
+static gif_frame_t s_ready; // the frame waiting in the copy
+static bool s_have_ready;
+// Checks the first loop plays as fast as the GIF asks.
+static int64_t s_loop_start_us;
+static uint32_t s_loop_wanted_ms;
+static int s_loop_frames;
+static bool s_loop_logged;
 
 // Writing
 static uint8_t *s_head;  // the first 4 KB, written last
@@ -88,7 +108,7 @@ int media_brightness(void)
 bool media_is_animated(void)
 {
     return s_loaded && (s_header.kind == MEDIA_KIND_GIF || s_header.kind == MEDIA_KIND_SCENE ||
-                        s_header.kind == MEDIA_KIND_SHOTS);
+                        s_header.kind == MEDIA_KIND_SHOTS || s_header.kind == MEDIA_KIND_CLOCK);
 }
 
 static bool read_payload(void *ctx, uint32_t offset, uint8_t *buf, uint32_t len)
@@ -140,8 +160,11 @@ esp_err_t media_load_at(int index)
     s_loaded = false;
     free(s_gif);
     s_gif = NULL;
+    free(s_canvas);
+    s_canvas = NULL;
     scene_close();
     shots_close();
+    clock_close();
     ESP_RETURN_ON_FALSE(s_part, ESP_ERR_NOT_FOUND, TAG, "no media partition");
     // The first picture is always read from the start, so an empty or damaged
     // header is reported as such rather than as "no picture".
@@ -200,18 +223,23 @@ esp_err_t media_load_at(int index)
         }
         s_ox = (BOARD_LCD_WIDTH - s_gif->width) / 2;
         s_oy = (BOARD_LCD_HEIGHT - s_gif->height) / 2;
-        ESP_LOGI(TAG, "GIF %dx%d at (%d,%d)", s_gif->width, s_gif->height, s_ox, s_oy);
+        s_canvas = malloc((size_t)s_gif->width * s_gif->height * sizeof(uint16_t)); // fine without
+        ESP_LOGI(TAG, "GIF %dx%d at (%d,%d)%s", s_gif->width, s_gif->height, s_ox, s_oy,
+                 s_canvas ? ", a frame ahead" : ", straight to the screen");
     } else if (s_header.kind == MEDIA_KIND_SCENE) {
         ESP_RETURN_ON_ERROR(scene_open(s_part, s_base + MEDIA_HEADER_BYTES, s_header.length), TAG,
                             "design won't open");
     } else if (s_header.kind == MEDIA_KIND_SHOTS) {
         ESP_RETURN_ON_ERROR(shots_open(s_part, s_base + MEDIA_HEADER_BYTES, s_header.length, s_header.crc32),
                             TAG, "shot counter won't open");
+    } else if (s_header.kind == MEDIA_KIND_CLOCK) {
+        ESP_RETURN_ON_ERROR(clock_open(s_part, s_base + MEDIA_HEADER_BYTES, s_header.length), TAG,
+                            "clock won't open");
     }
     s_loaded = true;
     // The website compares this CRC with the one it sent.
-    static const char *const names[] = {"?", "JPEG", "GIF", "Text design", "Shot counter"};
-    ESP_LOGI(TAG, "%s, %lu bytes, CRC 0x%08lx OK", names[s_header.kind <= 4 ? s_header.kind : 0],
+    static const char *const names[] = {"?", "JPEG", "GIF", "Text design", "Shot counter", "Clock"};
+    ESP_LOGI(TAG, "%s, %lu bytes, CRC 0x%08lx OK", names[s_header.kind <= 5 ? s_header.kind : 0],
              (unsigned long)s_header.length, (unsigned long)s_header.crc32);
     return ESP_OK;
 }
@@ -306,6 +334,80 @@ static void gif_row(void *ctx, int x, int y, int w, const uint16_t *px)
     s_band.rows++;
 }
 
+static void canvas_row(void *ctx, int x, int y, int w, const uint16_t *px)
+{
+    int width = s_gif->width;
+    if (y < 0 || y >= s_gif->height || x >= width) {
+        return;
+    }
+    if (x + w > width) {
+        w = width - x;
+    }
+    memcpy(s_canvas + y * width + x, px, (size_t)w * 2);
+    if (s_dirty.x1 <= s_dirty.x0) {
+        s_dirty.x0 = x;
+        s_dirty.x1 = x + w;
+        s_dirty.y0 = y;
+        s_dirty.y1 = y + 1;
+        return;
+    }
+    if (x < s_dirty.x0) {
+        s_dirty.x0 = x;
+    }
+    if (x + w > s_dirty.x1) {
+        s_dirty.x1 = x + w;
+    }
+    if (y < s_dirty.y0) {
+        s_dirty.y0 = y;
+    }
+    if (y + 1 > s_dirty.y1) {
+        s_dirty.y1 = y + 1;
+    }
+}
+
+// Works out the next frame into the copy, without touching the screen.
+static esp_err_t decode_ahead(void)
+{
+    s_dirty.x0 = s_dirty.x1 = 0;
+    int err = gif_next_frame(s_gif, &s_ready, canvas_row, NULL);
+    s_have_ready = err == GIF_OK;
+    if (err != GIF_OK) {
+        ESP_LOGW(TAG, "GIF frame failed (%d)", err);
+        return ESP_ERR_INVALID_STATE;
+    }
+    return ESP_OK;
+}
+
+// Shows the frame waiting in the copy, then works out the one after it while
+// this one is on the screen.
+static esp_err_t next_frame_ahead(uint32_t *delay_ms)
+{
+    if (!s_have_ready) {
+        ESP_RETURN_ON_ERROR(decode_ahead(), TAG, "decode");
+    }
+    int64_t now = esp_timer_get_time();
+    if (s_ready.looped && !s_loop_logged) {
+        s_loop_logged = true;
+        ESP_LOGI(TAG, "GIF played %d frames in %lld ms; it asks for %lu ms", s_loop_frames,
+                 (long long)((now - s_loop_start_us) / 1000), (unsigned long)s_loop_wanted_ms);
+    }
+    if (s_dirty.x1 > s_dirty.x0) {
+        int w = s_gif->width;
+        ESP_RETURN_ON_ERROR(screen_draw_queued_stride(s_ox + s_dirty.x0, s_oy + s_dirty.y0, s_dirty.x1 - s_dirty.x0,
+                                                      s_dirty.y1 - s_dirty.y0,
+                                                      s_canvas + s_dirty.y0 * w + s_dirty.x0, w),
+                            TAG, "draw");
+    }
+    uint32_t delay = s_ready.delay_ms;
+    s_loop_wanted_ms += delay;
+    s_loop_frames++;
+    // The pixels are already on their way out: the copy can change underneath.
+    esp_err_t err = decode_ahead();
+    screen_wait();
+    *delay_ms = delay;
+    return err;
+}
+
 esp_err_t media_next_frame(uint32_t *delay_ms)
 {
     if (s_loaded && s_header.kind == MEDIA_KIND_SCENE) {
@@ -314,7 +416,13 @@ esp_err_t media_next_frame(uint32_t *delay_ms)
     if (s_loaded && s_header.kind == MEDIA_KIND_SHOTS) {
         return shots_next(delay_ms);
     }
+    if (s_loaded && s_header.kind == MEDIA_KIND_CLOCK) {
+        return clock_next(delay_ms);
+    }
     ESP_RETURN_ON_FALSE(s_gif, ESP_ERR_INVALID_STATE, TAG, "not an animation");
+    if (s_canvas) {
+        return next_frame_ahead(delay_ms);
+    }
     gif_frame_t frame;
     s_band.rows = 0;
     int err = gif_next_frame(s_gif, &frame, gif_row, NULL);
@@ -337,6 +445,9 @@ esp_err_t media_show(uint32_t *delay_ms)
     if (s_header.kind == MEDIA_KIND_SHOTS) {
         return shots_show(delay_ms);
     }
+    if (s_header.kind == MEDIA_KIND_CLOCK) {
+        return clock_show(delay_ms);
+    }
     ESP_RETURN_ON_ERROR(screen_fill(SCREEN_BACKGROUND), TAG, "fill");
     if (s_header.kind == MEDIA_KIND_JPEG) {
         return show_jpeg();
@@ -344,6 +455,17 @@ esp_err_t media_show(uint32_t *delay_ms)
     // Start the animation again from its first frame.
     ESP_RETURN_ON_FALSE(gif_open(s_gif, read_payload, NULL, s_header.length) == GIF_OK,
                         ESP_ERR_INVALID_STATE, TAG, "GIF won't open");
+    if (s_canvas) {
+        // What shows through the first frame's see-through pixels: the background.
+        for (int i = 0; i < s_gif->width * s_gif->height; i++) {
+            s_canvas[i] = SCREEN_BACKGROUND;
+        }
+        s_have_ready = false;
+        s_loop_start_us = esp_timer_get_time();
+        s_loop_wanted_ms = 0;
+        s_loop_frames = 0;
+        s_loop_logged = false;
+    }
     return media_next_frame(delay_ms);
 }
 
@@ -369,6 +491,8 @@ esp_err_t media_write_begin(uint32_t total)
                         TAG, "%lu bytes won't fit", (unsigned long)total);
     free(s_gif);
     s_gif = NULL;
+    free(s_canvas);
+    s_canvas = NULL;
     scene_close(); // a design reads straight from the flash about to be rewritten
     s_loaded = false;
     s_base = 0;
