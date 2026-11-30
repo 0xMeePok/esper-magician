@@ -16,6 +16,7 @@ const BUBBLES = 10
 const WAVE = 120
 const SIM_FOAM = 9
 const GRAVITY = 64
+const ROCK_MS = 3400
 
 /** The drinks, in the order the screen numbers them. */
 export const DRINKS = [
@@ -40,6 +41,7 @@ type Layout = {
   cols: number
   rest: number
   slope: number
+  rock: number
   push: number
   substeps: number
   hMin: number
@@ -52,8 +54,8 @@ type Layout = {
 }
 
 const LAYOUTS: readonly Layout[] = [
-  { w: 170, h: 320, cols: 85, rest: 160, slope: 165, push: 7, substeps: 2, hMin: -140 * 256, hMax: 120 * 256, glassX: 49, glassY: 14, numCx: 85, numY: 96, band: 80 },
-  { w: 320, h: 170, cols: 160, rest: 85, slope: 72, push: 3, substeps: 3, hMin: -78 * 256, hMax: 72 * 256, glassX: 61, glassY: 11, numCx: 208, numY: 22, band: 40 },
+  { w: 170, h: 320, cols: 85, rest: 160, slope: 165, rock: 22, push: 7, substeps: 2, hMin: -140 * 256, hMax: 120 * 256, glassX: 49, glassY: 14, numCx: 85, numY: 93, band: 80 },
+  { w: 320, h: 170, cols: 160, rest: 85, slope: 72, rock: 10, push: 3, substeps: 3, hMin: -78 * 256, hMax: 72 * 256, glassX: 61, glassY: 11, numCx: 210, numY: 19, band: 40 },
 ]
 
 type Drink = {
@@ -184,8 +186,8 @@ function blend(bg: number, fg: number, a: number): number {
   return (m | (m >>> 16)) & 0xffff
 }
 
-const NUM_SCALE = 6
-const DIGIT_STEP = 36
+const NUM_SCALE = 7
+const DIGIT_STEP = 42
 const FONT = [
   [0x0e, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0e],
   [0x04, 0x0c, 0x04, 0x04, 0x04, 0x04, 0x0e],
@@ -230,6 +232,8 @@ export type Shots = {
   flashUntil: number
   drink: number
   turn: Turn
+  /** The gentle lean it rocks with between tips. */
+  rock: number
 }
 
 // ---- The payload ----
@@ -280,7 +284,7 @@ export const shotsWidth = (s: Shots) => layout(s).w
 export const shotsHeight = (s: Shots) => layout(s).h
 
 const surface = (s: Shots, x: number) => layout(s).rest - (s.h[x >> 1]! >> 8)
-const target = (s: Shots, l: Layout, i: number) => s.tilt * l.slope * (2 * i - (l.cols - 1))
+const target = (s: Shots, l: Layout, i: number) => (s.tilt * l.slope + s.rock) * (2 * i - (l.cols - 1))
 
 function spawnDrop(s: Shots, col: number) {
   const d = s.drops.find((drop) => !drop.alive)
@@ -321,6 +325,7 @@ export function newShots(count: number, seed: number, drink = 0, turn: Turn = 0)
     flashUntil: 0,
     drink: clampTo(drink, 0, DRINKS.length - 1),
     turn: (turn & 3) as Turn,
+    rock: 0,
   }
   pour(s)
   return s
@@ -366,6 +371,7 @@ function substep(s: Shots, l: Layout) {
 function step(s: Shots) {
   const l = layout(s)
   const n = l.cols
+  s.rock = (l.rock * SIN[phase(s.tMs, ROCK_MS)]!) >> 8
   for (let k = 0; k < l.substeps; k++) substep(s, l)
   let sum = 0
   for (let i = 0; i < n; i++) sum += s.h[i]! - target(s, l, i)
@@ -376,9 +382,9 @@ function step(s: Shots) {
   }
   s.steps++
 
-  if (s.steps % 10 === 0) {
+  if (s.steps % 6 === 0) {
     const i = 2 + rnd(s, n - 4)
-    const k = rnd(s, 61) - 30
+    const k = rnd(s, 161) - 80
     s.v[i] = s.v[i]! + 2 * k
     s.v[i - 1] = s.v[i - 1]! - k
     s.v[i + 1] = s.v[i + 1]! - k

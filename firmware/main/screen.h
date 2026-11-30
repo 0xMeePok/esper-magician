@@ -32,3 +32,7 @@ esp_err_t screen_draw(int x, int y, int w, int h, const uint16_t *rgb565);
 // be worked out meanwhile. screen_wait() waits until everything is out.
 esp_err_t screen_draw_queued(int x, int y, int w, int h, const uint16_t *rgb565);
 void screen_wait(void);
+
+// screen_draw_queued() for a rectangle inside a bigger picture: rows start
+// `stride` pixels apart.
+esp_err_t screen_draw_queued_stride(int x, int y, int w, int h, const uint16_t *rgb565, int stride);

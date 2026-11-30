@@ -45,7 +45,7 @@ export type ViewportState =
   | { status: 'layout'; layout: ViewportLayout }
 
 /** Native examples laid out to the screen's exact pixels instead of drawn from a bitmap. */
-export type ViewportLayout = 'clock' | 'card'
+export type ViewportLayout = 'clock' | 'callout'
 
 /** A saved crop plus the source size it was made against, ready to draw. */
 export type AppliedCrop = ScreenCrop & { source: Size }

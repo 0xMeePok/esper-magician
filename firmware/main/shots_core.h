@@ -62,6 +62,7 @@ typedef struct {
     uint32_t flash_until; // the count flashes while t_ms is before this
     int drink;
     int turn;
+    int32_t rock;         // the gentle lean it rocks with between tips
 } shots_t;
 
 // The count a payload starts from (and its drink and turn), or -1 if it isn't

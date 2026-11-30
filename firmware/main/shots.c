@@ -230,6 +230,10 @@ esp_err_t shots_open(const esp_partition_t *part, uint32_t offset, uint32_t leng
     s_timed_level = -1;
     ESP_LOGI(TAG, "count %d", s_shots->count);
     log_look();
+    if (s_tipped) {
+        ESP_LOGI(TAG, "tilt switch (GPIO %d) reads tipped, or isn't wired: it counts once it has stood upright",
+                 BOARD_PIN_TILT);
+    }
     return ESP_OK;
 }
 
@@ -258,6 +262,7 @@ static void read_tilt(int64_t now)
     } else if (held_ms >= UPRIGHT_MS) {
         s_tipped = false;
         shots_set_tilt(s_shots, false);
+        ESP_LOGI(TAG, "tilt switch upright: the next tip counts");
     }
 }
 
@@ -333,6 +338,9 @@ esp_err_t shots_next(uint32_t *delay_ms)
         s_report = false;
         ESP_LOGI(TAG, "count %d", s_shots->count);
         log_look();
+        // To check the wiring: low while the ball closes the switch (standing up).
+        ESP_LOGI(TAG, "tilt switch (GPIO %d) reads %s now", BOARD_PIN_TILT,
+                 tipped_now() ? "tipped (open)" : "upright (closed)");
     }
     read_tilt(now);
     shots_advance(s_shots, (uint32_t)((now - s_start_us) / 1000));

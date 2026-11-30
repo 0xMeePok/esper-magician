@@ -8,6 +8,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
+#include "clock.h"
 #include "shots.h"
 
 static const char *TAG = "shots";
@@ -17,6 +18,15 @@ static size_t s_len;
 
 static void run(const char *line)
 {
+    if (strncmp(line, "time ", 5) == 0) {
+        // "time MS OFFSET": milliseconds since 1970 (UTC), minutes ahead of UTC.
+        char *end = NULL;
+        long long ms = strtoll(line + 5, &end, 10);
+        if (end && end != line + 5 && ms > 0) {
+            clock_set_time(ms, atoi(end));
+        }
+        return;
+    }
     if (strncmp(line, "shots", 5) != 0) {
         return;
     }

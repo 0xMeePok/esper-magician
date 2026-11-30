@@ -235,7 +235,11 @@ esp_err_t screen_draw(int x, int y, int w, int h, const uint16_t *px)
 
 esp_err_t screen_draw_queued(int x, int y, int w, int h, const uint16_t *px)
 {
-    int stride = w;
+    return screen_draw_queued_stride(x, y, w, h, px, w);
+}
+
+esp_err_t screen_draw_queued_stride(int x, int y, int w, int h, const uint16_t *px, int stride)
+{
     if (x < 0) {
         px -= x;
         w += x;

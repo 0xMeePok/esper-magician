@@ -9,6 +9,7 @@
 #define WAVE 120   // how fast waves cross the glass, squared, /256
 #define SIM_FOAM 9 // bubbles pop this far under the surface
 #define GRAVITY 64 // on drops, per step
+#define ROCK_MS 3400 // one gentle rock to and fro, so it's never still
 
 // sin(2 pi i / 256) * 256, rounded.
 static const int16_t SIN[256] = {
@@ -37,6 +38,7 @@ typedef struct {
     int cols;          // surface columns, 2 pixels each
     int rest;          // the surface's row at rest: the drink fills the bottom half
     int slope;         // while tilted the surface leans this much per half column (1/256 px)
+    int rock;          // and between tips it rocks gently, up to this much
     int push;          // the shove per half column when the glass tips
     int substeps;      // wave steps per step: a wider glass needs more to slosh as fast
     int32_t h_min, h_max;
@@ -47,9 +49,9 @@ typedef struct {
 
 static const layout_t LAYOUTS[2] = {
     // Upright: the drink above the count, the liquid below.
-    {170, 320, 85, 160, 165, 7, 2, -140 * 256, 120 * 256, 49, 14, 85, 96, 80},
+    {170, 320, 85, 160, 165, 22, 7, 2, -140 * 256, 120 * 256, 49, 14, 85, 93, 80},
     // Sideways: the drink and the count side by side over a wide glass.
-    {320, 170, 160, 85, 72, 3, 3, -78 * 256, 72 * 256, 61, 11, 208, 22, 40},
+    {320, 170, 160, 85, 72, 10, 3, 3, -78 * 256, 72 * 256, 61, 11, 210, 19, 40},
 };
 
 static const layout_t *layout(const shots_t *s)
@@ -148,10 +150,10 @@ static uint16_t blend(uint16_t bg, uint16_t fg, uint32_t a)
     return (uint16_t)(m | (m >> 16));
 }
 
-// ---- The count: 5 x 7 digits, each pixel 6 x 6 ----
+// ---- The count: 5 x 7 digits, each pixel 7 x 7 ----
 
-#define NUM_SCALE 6
-#define DIGIT_STEP 36 // 30 wide, then 6 apart
+#define NUM_SCALE 7
+#define DIGIT_STEP 42 // 35 wide, then 7 apart
 
 static const uint8_t FONT[10][7] = {
     {0x0E, 0x11, 0x13, 0x15, 0x19, 0x11, 0x0E}, {0x04, 0x0C, 0x04, 0x04, 0x04, 0x04, 0x0E},
@@ -240,10 +242,10 @@ static int surface(const shots_t *s, int x)
     return layout(s)->rest - (s->h[x >> 1] >> 8);
 }
 
-// Where the surface settles: flat, or leaning while tilted.
+// Where the surface settles: rocking gently, or leaning hard while tilted.
 static int32_t target(const shots_t *s, const layout_t *l, int i)
 {
-    return s->tilt * l->slope * (2 * i - (l->cols - 1));
+    return (s->tilt * l->slope + s->rock) * (2 * i - (l->cols - 1));
 }
 
 static void spawn_drop(shots_t *s, int col)
@@ -338,6 +340,7 @@ static void step(shots_t *s)
 {
     const layout_t *l = layout(s);
     int n = l->cols;
+    s->rock = (l->rock * SIN[phase(s->t_ms, ROCK_MS)]) >> 8;
     for (int k = 0; k < l->substeps; k++) {
         substep(s, l);
     }
@@ -353,10 +356,10 @@ static void step(shots_t *s)
     }
     s->steps++;
 
-    // Never quite still.
-    if (s->steps % 10 == 0) {
+    // Never quite still: ripples run across it too.
+    if (s->steps % 6 == 0) {
         int i = 2 + (int)rnd(s, (uint32_t)(n - 4));
-        int32_t k = (int32_t)rnd(s, 61) - 30;
+        int32_t k = (int32_t)rnd(s, 161) - 80;
         s->v[i] += 2 * k;
         s->v[i - 1] -= k;
         s->v[i + 1] -= k;

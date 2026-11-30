@@ -117,13 +117,15 @@ main/
 ├── main.c           start-up, the main loop, the GPIO 33 button
 ├── board.h          pins
 ├── screen.c         ST7789 set-up and drawing (esp_lcd, double-buffered DMA)
-├── media.c          the media partition: check, draw, receive
+├── media.c          the media partition: check, draw, receive; GIF frames worked out a frame ahead
 ├── media_format.c   the header and CRC-32 (plain C, tested on a computer)
 ├── scene.c          plays text designs: background, moving sprites, what to redraw
 ├── scene_format.c   reads designs, motion and drawing (plain C, tested on a computer)
 ├── shots.c          the shot counter on the screen: tilt switch, count/drink/turn in NVS, both cores drawing
 ├── shots_core.c     the shot counter's drinks, liquid, groggy effects and turning (plain C, tested on a computer)
-├── serial_cmd.c     "shots N", "shots drink N", "shots turn N" and "shots?" from the website over USB
+├── clock.c          the digital clock on the screen: keeps time once told it, redraws only what changes
+├── clock_core.c     the clock's face and calendar (plain C, tested on a computer)
+├── serial_cmd.c     "shots N", "shots drink N", "shots turn N", "shots?" and "time MS OFFSET" from the website over USB
 ├── gif_decoder.c    streaming GIF decoder (plain C, tested on a computer)
 ├── network.c        Wi-Fi station, setup hotspot, mDNS name esper-xxxxxx.local, Improv over USB
 ├── dns.c            answers every name with the screen while the setup hotspot is on

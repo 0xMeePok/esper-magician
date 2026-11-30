@@ -72,68 +72,11 @@
   transform-origin: center center;
 }
 
-/* Native examples are laid out to the screen's exact pixels, never letterboxed. */
-.example-clock {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 4px;
-  flex: 0 0 auto;
-  background: #111111;
-  text-align: center;
-}
-
-.example-clock__time {
-  color: #f5f5f5;
-  font-weight: 500;
-  line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
-.example-clock__detail {
-  color: #c8c8c8;
-  line-height: 1.25;
-  font-variant-numeric: tabular-nums;
-}
-
-.example-clock__date {
-  color: #a3a3a3;
-  line-height: 1.25;
-}
-
-.example-card {
-  box-sizing: border-box;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  flex: 0 0 auto;
-  background: #eff6ff;
-  text-align: left;
-}
-
-.example-card__group {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 8px;
-  min-width: 0;
-}
-
-.example-card__icon {
+/* Native examples are drawn at the screen's exact pixels, never letterboxed. */
+.example-canvas {
   display: block;
-  width: 32px;
-  height: 32px;
-}
-
-.example-card__title {
-  color: #111111;
-  font-weight: 600;
-}
-
-.example-card__line {
-  color: #4a4a4a;
-  font-weight: 400;
+  flex: 0 0 auto;
+  image-rendering: pixelated;
 }
 
 .board-status {
