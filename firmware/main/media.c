@@ -100,6 +100,25 @@ bool media_has_changed(void)
     return s_changed;
 }
 
+void media_redraw(void)
+{
+    s_changed = true;
+}
+
+bool media_stored(uint8_t *kind, uint32_t *crc32, uint32_t *length)
+{
+    uint8_t head[32];
+    media_header_t h;
+    if (!s_part || esp_partition_read(s_part, 0, head, sizeof(head)) != ESP_OK ||
+        media_header_parse(head, sizeof(head), s_part->size, &h) != MEDIA_HEADER_OK) {
+        return false;
+    }
+    *kind = h.kind;
+    *crc32 = h.crc32;
+    *length = h.length;
+    return true;
+}
+
 int media_brightness(void)
 {
     return s_loaded && s_header.kind == MEDIA_KIND_SCENE ? scene_brightness() : 100;
@@ -528,6 +547,12 @@ esp_err_t media_write(const uint8_t *data, uint32_t len)
         s_written += len;
     }
     return ESP_OK;
+}
+
+void media_write_abort(void)
+{
+    free(s_head);
+    s_head = NULL;
 }
 
 esp_err_t media_write_end(void)

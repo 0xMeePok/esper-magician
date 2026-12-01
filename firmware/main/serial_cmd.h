@@ -5,6 +5,7 @@
 //   shots?         say the count, drink and way up in the log
 //   time MS OFF    the time now (milliseconds since 1970, UTC) and the
 //                  clock's minutes ahead of UTC, for the digital clock
+//   link ...       several screens run from this one (link.h)
 // The answers are log lines ("shots: count N", "shots: drink beer, turn 0").
 #pragma once
 
@@ -16,3 +17,7 @@
 esp_err_t serial_cmd_start(void);
 
 void serial_cmd_feed(uint8_t byte);
+
+// Runs one command line as if it came over USB (a linked board's hub sends
+// them over the radio). Never a "link" command.
+void serial_cmd_run(const char *line);

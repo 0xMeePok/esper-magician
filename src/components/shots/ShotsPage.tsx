@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { FlashSource } from '../../flash/deviceAsset.ts'
 import { needsChromeMessage } from '../../flash/copy.ts'
 import { SHOTS_TYPE } from '../../flash/mediaImage.ts'
@@ -23,6 +23,7 @@ import {
   type Turn,
 } from '../../shots/shotsCore.ts'
 import { ORIENTATION_CHOICES, type Orientation } from '../../text/design.ts'
+import { targetBoards, useLinked, useSendTarget } from '../../link/linked.ts'
 import FlashPanel from '../FlashPanel.tsx'
 import Footer from '../Footer.tsx'
 import Header from '../Header.tsx'
@@ -82,14 +83,17 @@ function keepLook(look: Look) {
 const COUNT_LINE = /shots: count (\d+)|not showing the shot counter/
 const LOOK_LINE = /shots: drink (\w+), turn (\d)/
 
-/** The newest line from the screen that matches, or null. */
-function newestLine(log: LogLine[], pattern: RegExp): LogLine | null {
+/** The newest line from the screen that matches (and `accept` takes), or null. */
+function newestLine(log: LogLine[], pattern: RegExp, accept: (text: string) => boolean = () => true): LogLine | null {
   for (let i = log.length - 1; i >= 0; i--) {
     const line = log[i]!
-    if (line.source === 'board' && pattern.test(line.text)) return line
+    if (line.source === 'board' && pattern.test(line.text) && accept(line.text)) return line
   }
   return null
 }
+
+// A linked board's line, passed on by the hub plugged in (firmware/main/link.h).
+const NOTE = /link: @note (\S+) /
 
 const DRINK_CHOICES = DRINKS.map((drink) => ({ value: drink.id, label: drink.label }))
 const turnOf = (orientation: `${Orientation}`) => (Number(orientation) / 90) as Turn
@@ -117,16 +121,43 @@ export default function ShotsPage() {
     identity: () => ({ item: 'shots', version: '1' }),
   })
   const connected = flash.monitoring
-  const { sendLine } = flash
+  const { sendLine, hub } = flash
+
+  // The count and look go to the board the sends go to: this one, or boards it added, by radio.
+  const linked = useLinked()
+  const target = useSendTarget()
+  const radio = useMemo(() => targetBoards(target, linked), [target, linked])
+  const toScreen = useCallback(
+    (line: string) => {
+      if (!radio) {
+        void sendLine(line)
+        return
+      }
+      const through = hub()
+      if (!through) return
+      void (async () => {
+        for (const board of radio) await through.command(board.mac, line).catch(() => {})
+      })()
+    },
+    [radio, sendLine, hub],
+  )
+  /** Lines from the board the page follows: this one's own, or a linked one's passed on. */
+  const fromTarget = useCallback(
+    (text: string) => {
+      const note = text.match(NOTE)
+      return radio ? note !== null && radio.some((board) => board.mac === note[1]) : note === null
+    },
+    [radio],
+  )
 
   /** A new count from this page: shown, kept, and sent to the screen if it's connected. */
   const commit = useCallback(
     (next: number, fromScreen = false) => {
       setCount(next)
       keepCount(next)
-      if (!fromScreen && connected) void sendLine(`shots ${next}`)
+      if (!fromScreen && connected) toScreen(`shots ${next}`)
     },
-    [connected, sendLine],
+    [connected, toScreen],
   )
 
   /** Another drink or way up: shown, kept, and sent to the screen if it's connected. */
@@ -138,10 +169,10 @@ export default function ShotsPage() {
       setLook(next)
       keepLook(next)
       if (fromScreen || !connected) return
-      if (next.drink !== before.drink) void sendLine(`shots drink ${next.drink}`)
-      if (next.turn !== before.turn) void sendLine(`shots turn ${next.turn}`)
+      if (next.drink !== before.drink) toScreen(`shots drink ${next.drink}`)
+      if (next.turn !== before.turn) toScreen(`shots turn ${next.turn}`)
     },
-    [connected, sendLine],
+    [connected, toScreen],
   )
 
   function set(next: number) {
@@ -159,7 +190,7 @@ export default function ShotsPage() {
   // The screen's own count wins: it counts the real tips.
   const handled = useRef<LogLine | null>(null)
   useEffect(() => {
-    const line = newestLine(flash.log, COUNT_LINE)
+    const line = newestLine(flash.log, COUNT_LINE, fromTarget)
     if (!line || line === handled.current) return
     handled.current = line
     const match = line.text.match(/shots: count (\d+)/)
@@ -170,12 +201,12 @@ export default function ShotsPage() {
       setShotsCount(shots.current!, reported)
       commit(reported, true)
     }
-  }, [flash.log, commit])
+  }, [flash.log, commit, fromTarget])
 
   // And what it's pouring, and which way up it stands.
   const handledLook = useRef<LogLine | null>(null)
   useEffect(() => {
-    const line = newestLine(flash.log, LOOK_LINE)
+    const line = newestLine(flash.log, LOOK_LINE, fromTarget)
     if (!line || line === handledLook.current) return
     handledLook.current = line
     const [, name, turn] = line.text.match(LOOK_LINE)!
@@ -183,7 +214,7 @@ export default function ShotsPage() {
     const next = { drink: drink < 0 ? 0 : drink, turn: (Number(turn) & 3) as Turn }
     const s = shots.current!
     if (next.drink !== s.drink || next.turn !== s.turn) changeLook(next, true)
-  }, [flash.log, changeLook])
+  }, [flash.log, changeLook, fromTarget])
 
   // The preview plays at the screen's pace.
   useEffect(() => {
@@ -271,6 +302,7 @@ export default function ShotsPage() {
             onChooseBoard={flash.chooseBoard}
             onStartWifi={flash.startWifi}
             onStartUsb={flash.startUsb}
+            onStartLinked={flash.startLinked}
             onStartScreenPage={flash.startScreenPage}
             onDismiss={flash.dismiss}
             onSubmitWifi={(ssid, password) => void flash.submitWifi(ssid, password)}

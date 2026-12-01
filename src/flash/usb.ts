@@ -230,6 +230,11 @@ export class ImprovLink {
     await this.send(new TextEncoder().encode(`${text}\n`))
   }
 
+  /** Bytes as they are: a "link data" line and the piece after it (firmware/main/link.h). */
+  async sendBytes(bytes: Uint8Array) {
+    await this.send(bytes)
+  }
+
   private async send(bytes: Uint8Array) {
     const writer = this.port.writable!.getWriter()
     try {

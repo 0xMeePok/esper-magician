@@ -15,6 +15,10 @@
 #include "nvs.h"
 #include "screen.h"
 #include "shots_core.h"
+#if CONFIG_ESPER_LINK
+#include <stdio.h>
+#include "link.h"
+#endif
 
 static const char *TAG = "shots";
 
@@ -90,9 +94,26 @@ static void load_saved(int *count, int *drink, int *turn)
     nvs_close(nvs);
 }
 
+// The count and look go in the log for the website, and on a linked board to
+// its hub, which passes them on.
+static void log_count(const char *how)
+{
+    ESP_LOGI(TAG, "count %d%s", s_shots->count, how);
+#if CONFIG_ESPER_LINK
+    char text[40];
+    snprintf(text, sizeof(text), "shots: count %d%s", s_shots->count, how);
+    link_note(text);
+#endif
+}
+
 static void log_look(void)
 {
     ESP_LOGI(TAG, "drink %s, turn %d", DRINK_NAMES[s_shots->drink], s_shots->turn);
+#if CONFIG_ESPER_LINK
+    char text[48];
+    snprintf(text, sizeof(text), "shots: drink %s, turn %d", DRINK_NAMES[s_shots->drink], s_shots->turn);
+    link_note(text);
+#endif
 }
 
 static bool tipped_now(void)
@@ -228,7 +249,7 @@ esp_err_t shots_open(const esp_partition_t *part, uint32_t offset, uint32_t leng
     s_counted_us = 0;
     s_request = s_request_drink = s_request_turn = -1;
     s_timed_level = -1;
-    ESP_LOGI(TAG, "count %d", s_shots->count);
+    log_count("");
     log_look();
     if (s_tipped) {
         ESP_LOGI(TAG, "tilt switch (GPIO %d) reads tipped, or isn't wired: it counts once it has stood upright",
@@ -257,7 +278,7 @@ static void read_tilt(int64_t now)
         s_counted_us = now;
         if (shots_set_tilt(s_shots, true)) {
             save();
-            ESP_LOGI(TAG, "count %d (tilt)", s_shots->count);
+            log_count(" (tilt)");
         }
     } else if (held_ms >= UPRIGHT_MS) {
         s_tipped = false;
@@ -323,7 +344,7 @@ esp_err_t shots_next(uint32_t *delay_ms)
         s_request = -1;
         shots_set_count(s_shots, request);
         save();
-        ESP_LOGI(TAG, "count %d (set over USB)", s_shots->count);
+        log_count(" (set over USB)");
     }
     int drink = s_request_drink;
     int turn = s_request_turn;
@@ -336,7 +357,7 @@ esp_err_t shots_next(uint32_t *delay_ms)
     }
     if (s_report) {
         s_report = false;
-        ESP_LOGI(TAG, "count %d", s_shots->count);
+        log_count("");
         log_look();
         // To check the wiring: low while the ball closes the switch (standing up).
         ESP_LOGI(TAG, "tilt switch (GPIO %d) reads %s now", BOARD_PIN_TILT,

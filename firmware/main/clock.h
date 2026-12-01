@@ -16,3 +16,7 @@ void clock_close(void);
 // From the USB commands (any task): the time now, in milliseconds since 1970
 // (UTC), and how many minutes ahead of UTC the clock should run.
 void clock_set_time(int64_t epoch_ms, int offset_min);
+
+// The time now (milliseconds since 1970, UTC) and the minutes ahead of UTC.
+// False when it hasn't been told.
+bool clock_time_now(int64_t *epoch_ms, int *offset_min);

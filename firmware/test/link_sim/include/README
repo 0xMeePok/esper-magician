@@ -1,0 +1,2 @@
+Stand-ins for the ESP-IDF headers firmware/main/link.c includes, so link_sim.c
+can build it on a computer. Only what link.c uses.

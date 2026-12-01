@@ -9,6 +9,9 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "screen.h"
+#if CONFIG_ESPER_LINK
+#include "link.h"
+#endif
 
 static const char *TAG = "clock";
 
@@ -38,6 +41,18 @@ void clock_set_time(int64_t epoch_ms, int offset_min)
     s_known = true;
     portEXIT_CRITICAL(&s_time_lock);
     ESP_LOGI(TAG, "time set (%+d min from UTC)", offset_min);
+}
+
+bool clock_time_now(int64_t *epoch_ms, int *offset_min)
+{
+    portENTER_CRITICAL(&s_time_lock);
+    bool known = s_known;
+    if (known) {
+        *epoch_ms = s_epoch_ms + (esp_timer_get_time() - s_told_us) / 1000;
+        *offset_min = s_offset_min;
+    }
+    portEXIT_CRITICAL(&s_time_lock);
+    return known;
 }
 
 // The local time in milliseconds, or -1 when it doesn't know it.
@@ -109,6 +124,9 @@ static void ask_for_time(int64_t now)
 {
     s_asked_us = now;
     ESP_LOGI(TAG, "needs the time: connect over USB on the website's Pictures page");
+#if CONFIG_ESPER_LINK
+    link_ask_time(); // a linked board asks its hub too
+#endif
 }
 
 esp_err_t clock_show(uint32_t *delay_ms)

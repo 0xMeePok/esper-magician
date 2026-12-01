@@ -12,14 +12,21 @@ import { readOnScreen, reconcileOnScreen, saveOnScreen, type OnScreen } from './
 import { LineBuffer, MAX_LOG_LINES, reportedPicture, type Expected, type LogLine } from './serialLog.ts'
 import { choosePort, hasWebSerial, ImprovLink, writeOverUsb, type LinkOptions } from './usb.ts'
 import { findScreen, openScreenWindow, readLog, screenAddress, sendInPage, sendOverWifi, WifiError } from './wifi.ts'
+import { Hub, type HubPort } from '../link/hub.ts'
+import { updateLinkedBoard } from '../link/linked.ts'
+import type { LinkedBoard } from '../link/hubLines.ts'
 
-export type FlashRoute = 'usb' | 'wifi'
+/** USB to this board, Wi-Fi to this board, or by radio through this board to the boards it added. */
+export type FlashRoute = 'usb' | 'wifi' | 'link'
 
 export type FlashState =
   | { phase: 'idle' }
   | { phase: 'preparing'; route: FlashRoute }
-  /** `fraction` is null when the browser can't report progress (Wi-Fi from this page). */
-  | { phase: 'sending'; route: FlashRoute; fraction: number | null }
+  /**
+   * `fraction` is null when the browser can't report progress (Wi-Fi from this page). By radio,
+   * `to` names the board it's going to now.
+   */
+  | { phase: 'sending'; route: FlashRoute; fraction: number | null; to?: string }
   | { phase: 'restarting' }
   | { phase: 'wifi-setup'; failed: boolean }
   | { phase: 'joining' }
@@ -35,7 +42,7 @@ export type FlashDriver = {
   openImprov: (
     port: SerialPort,
     options: LinkOptions,
-  ) => Promise<Pick<ImprovLink, 'waitForPlayer' | 'joinWifi' | 'restart' | 'close' | 'sendLine'>>
+  ) => Promise<Pick<ImprovLink, 'waitForPlayer' | 'joinWifi' | 'restart' | 'close' | 'sendLine'> & Partial<Pick<ImprovLink, 'sendBytes'>>>
   sendInPage: typeof sendInPage
   findScreen: typeof findScreen
   readLog: typeof readLog
@@ -110,6 +117,8 @@ export function useFlash({ screen, budget, source, identity }: Options) {
   const pending = useRef<OnScreen | null>(null)
   const link = useRef<Awaited<ReturnType<FlashDriver['openImprov']>> | null>(null)
   const running = useRef(false)
+  /** Whoever wants each line the board prints as it comes (talking to a hub). */
+  const lineListeners = useRef(new Set<(line: string) => void>())
 
   const addLog = useCallback((source: LogLine['source'], lines: string[]) => {
     if (lines.length) setLog((all) => [...all, ...lines.map((text) => ({ source, text }))].slice(-MAX_LOG_LINES))
@@ -120,7 +129,11 @@ export function useFlash({ screen, budget, source, identity }: Options) {
     const lines = new LineBuffer()
     const opened = await driver.openImprov(port, {
       restart,
-      onText: (bytes) => addLog('board', lines.push(bytes)),
+      onText: (bytes) => {
+        const got = lines.push(bytes)
+        addLog('board', got)
+        for (const line of got) lineListeners.current.forEach((listener) => listener(line))
+      },
       onClose: () => {
         if (link.current === opened) {
           link.current = null
@@ -235,11 +248,12 @@ export function useFlash({ screen, budget, source, identity }: Options) {
     return found
   }, [])
 
-  async function prepareImage(driver: FlashDriver): Promise<Uint8Array> {
+  /** The picture as the screen stores it. `forThisBoard` is false when it goes to linked boards. */
+  async function prepareImage(driver: FlashDriver, forThisBoard = true): Promise<Uint8Array> {
     const asset = await driver.prepareDeviceAsset(await source(), screen, budget)
     const image = packMediaImage(asset.kind, asset.bytes, screen)
     const header = readMediaHeader(image)
-    if (header) {
+    if (header && forThisBoard) {
       setExpected({ board, crc32: header.crc32, length: header.length })
       const which = identity()
       pending.current = { item: which?.item ?? null, version: which?.version ?? '', crc32: header.crc32, length: header.length }
@@ -346,6 +360,73 @@ export function useFlash({ screen, budget, source, identity }: Options) {
     await link.current?.restart().catch(() => {})
   }
 
+  /** The board plugged in, as a hub for the boards it added, over the open USB link; null without one. */
+  function hubPort(): HubPort | null {
+    const open = link.current
+    if (!open) return null
+    return {
+      sendLine: (text) => open.sendLine(text),
+      sendBytes: (bytes) => (open.sendBytes ? open.sendBytes(bytes) : Promise.reject(new Error('This link sends text only.'))),
+      onLine: (listener) => {
+        lineListeners.current.add(listener)
+        return () => lineListeners.current.delete(listener)
+      },
+    }
+  }
+
+  /**
+   * Opens the USB link to the board plugged in, without restarting it, unless it's open already.
+   * Opens a device list the first time, so it must run straight from a click. False when there's
+   * no board to open (the list was closed).
+   */
+  async function ensureLink(): Promise<boolean> {
+    if (link.current) return true
+    const driver = activeDriver
+    if (!driver.hasWebSerial()) return false
+    const port = await driver.choosePort()
+    if (!port) return false
+    stopWifiLog()
+    setLog([])
+    await openLink(driver, port, false)
+    return true
+  }
+
+  /** The hub on the open USB link, opening it first if need be. Null when no board was picked. */
+  async function connectHub(): Promise<Hub | null> {
+    if (!(await ensureLink())) return null
+    const port = hubPort()
+    return port ? new Hub(port) : null
+  }
+
+  /** By radio through the board plugged in to the boards it added, one after another. */
+  async function sendThroughHub(to: LinkedBoard[]) {
+    const driver = activeDriver
+    if (!driver.hasWebSerial()) {
+      setState({ phase: 'error', route: 'link', problem: 'no-serial' })
+      return
+    }
+    try {
+      const hub = await connectHub()
+      if (!hub) {
+        setState({ phase: 'idle' })
+        return
+      }
+      setState({ phase: 'preparing', route: 'link' })
+      const image = await prepareImage(driver, false)
+      const header = readMediaHeader(image)
+      for (const [index, board] of to.entries()) {
+        const progress = (fraction: number) =>
+          setState({ phase: 'sending', route: 'link', fraction: (index + fraction) / to.length, to: board.name })
+        progress(0)
+        await hub.sendMedia(board.mac, image, progress)
+        if (header) updateLinkedBoard(board.mac, { on: true, kind: null, crc32: header.crc32, length: header.length })
+      }
+      setState({ phase: 'done', route: 'link', wifi: false })
+    } catch (error) {
+      fail('link', error)
+    }
+  }
+
   /** Sends one of the player's commands over the open USB link. False when there isn't one. */
   async function sendLine(text: string): Promise<boolean> {
     const open = link.current
@@ -423,6 +504,11 @@ export function useFlash({ screen, budget, source, identity }: Options) {
     run(sendOverUsb)
   }
 
+  // May open a device list, so it must run straight from a click.
+  function startLinked(to: LinkedBoard[]) {
+    if (to.length) run(() => sendThroughHub(to))
+  }
+
   function startScreenPage() {
     if (!wifiEnabled()) return
     const known = readKnownDevice()
@@ -498,6 +584,14 @@ export function useFlash({ screen, budget, source, identity }: Options) {
     usbAvailable: activeDriver.hasWebSerial(),
     startWifi,
     startUsb,
+    startLinked,
+    /** The board plugged in as a hub; opens the USB link if need be (so: from a click). */
+    connectHub,
+    /** The hub on the USB link if it's open already; null if it isn't. */
+    hub: () => {
+      const port = hubPort()
+      return port ? new Hub(port) : null
+    },
     startScreenPage,
     dismiss,
     submitWifi,

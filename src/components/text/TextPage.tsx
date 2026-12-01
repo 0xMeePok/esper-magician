@@ -435,6 +435,7 @@ export default function TextPage() {
             onChooseBoard={flash.chooseBoard}
             onStartWifi={flash.startWifi}
             onStartUsb={flash.startUsb}
+            onStartLinked={flash.startLinked}
             onStartScreenPage={flash.startScreenPage}
             onDismiss={flash.dismiss}
             onSubmitWifi={(ssid, password) => void flash.submitWifi(ssid, password)}

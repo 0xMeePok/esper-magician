@@ -4,7 +4,9 @@
 // text scrolls and blinks here on the screen (scene.c). The website writes it
 // over USB. With Wi-Fi on (ESPER_WIFI, off for now) it can also send over
 // Wi-Fi after the first time: it hands the picture to a small page this player
-// serves on the home network (web.c).
+// serves on the home network (web.c). With the link on (ESPER_LINK), the board
+// plugged in can pass pictures, firmware and commands to boards it added, by
+// radio (link.h).
 //
 // Before anything has been sent, or if what's stored is damaged, the screen
 // shows a colour test card. With several pictures stored one after another (a
@@ -29,6 +31,9 @@
 #if CONFIG_ESPER_WIFI
 #include "logbuf.h"
 #include "web.h"
+#endif
+#if CONFIG_ESPER_LINK
+#include "link.h"
 #endif
 
 static const char *TAG = "esper";
@@ -153,6 +158,13 @@ void app_main(void)
     ESP_ERROR_CHECK(web_start());
 #else
     ESP_LOGI(TAG, "Wi-Fi off in this build: send pictures over USB");
+#endif
+#if CONFIG_ESPER_LINK
+    // Without the radio the screen still works on its own.
+    err = link_start();
+    if (err != ESP_OK) {
+        ESP_LOGW(TAG, "radio link didn't start (%s): this screen works on its own", esp_err_to_name(err));
+    }
 #endif
 
     // Got this far, so this version works: keep it. With rollback on, a new

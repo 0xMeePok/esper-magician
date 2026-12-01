@@ -14,6 +14,10 @@ const COPY: Record<PageId, { tagline: string; subtitle: string }> = {
     tagline: 'A shot counter: every tip of the glass counts one.',
     subtitle: 'The beer sloshes with each tip and the screen gets groggier as the count climbs. Set or reset the count here.',
   },
+  boards: {
+    tagline: 'Run several screens from one.',
+    subtitle: 'Keep one board plugged in, add others by holding them next to it, then send to any of them by radio from the other pages.',
+  },
 }
 
 export default function Header({ page }: { page: PageId }) {
