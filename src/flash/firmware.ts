@@ -82,3 +82,30 @@ export async function loadFirmware(board: BoardId, fetcher: typeof fetch = fetch
   )
   return { manifest, chipFamily: build.chipFamily, parts }
 }
+
+/** The player version this site installs on `board`, from its manifest alone. */
+export async function firmwareVersion(board: BoardId, fetcher: typeof fetch = fetch): Promise<string> {
+  const response = await fetcher(`${FIRMWARE_BASE}${board}/manifest.json`, { cache: 'no-cache' })
+  if (!response.ok) throw new Error('The firmware could not be downloaded.')
+  return parseManifest(await response.json(), board).version
+}
+
+/** Just the player (esper_player.bin), for a board updated by radio into its spare slot. */
+export function playerPart(firmware: Firmware): Uint8Array {
+  const app = partition(flashLayout(), 'ota_0').offset
+  const part = firmware.parts.find((item) => item.address === app)
+  if (!part) throw new Error('The firmware has no player in it.')
+  return part.data
+}
+
+/** True when `version` is older than `than` ("1.8.1" < "1.9.0"). */
+export function olderVersion(version: string, than: string): boolean {
+  const a = version.split('.').map(Number)
+  const b = than.split('.').map(Number)
+  for (let i = 0; i < Math.max(a.length, b.length); i++) {
+    const x = a[i] ?? 0
+    const y = b[i] ?? 0
+    if (x !== y) return x < y
+  }
+  return false
+}

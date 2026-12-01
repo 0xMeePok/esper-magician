@@ -1,0 +1,3 @@
+#pragma once
+#define CONFIG_ESPER_BOARD_DEVKIT_30 1
+#define CONFIG_ESPER_LINK 1

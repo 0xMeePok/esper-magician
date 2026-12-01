@@ -1,4 +1,5 @@
 import { wifiEnabled } from '../features.ts'
+import { HubError } from '../link/hub.ts'
 import { TooBigError } from './deviceAsset.ts'
 import { UsbError } from './usb.ts'
 import { WifiError } from './wifi.ts'
@@ -81,6 +82,13 @@ export const FLASH_COPY = {
     "That network has no internet, so this site won't load while you're on it. Switch back to your home Wi-Fi when the setup page says it's done.",
   useThisScreen: 'Send to this screen over Wi-Fi',
   screenInUse: 'Wi-Fi sends go to this screen.',
+  sendTo: 'Send to',
+  sendToThis: 'This board (USB)',
+  sendToAll: 'Every linked board',
+  sendLinked: (name: string) => `Send to ${name}`,
+  linkedHelper: 'Goes by radio through the board plugged in over USB, so keep that one plugged in.',
+  sendingLinked: (name: string) => `Sending to ${name} by radio…`,
+  doneLinked: 'Done. Sent by radio through the board plugged in.',
 } as const
 
 export type FlashProblem =
@@ -98,6 +106,17 @@ export type FlashProblem =
   | 'unreachable'
   | 'other-screen'
   | 'failed'
+  | 'hub-old'
+  | 'hub-radio-off'
+  | 'hub-silent'
+  | 'hub-child'
+  | 'linked-off'
+  | 'linked-busy'
+  | 'linked-too-big'
+  | 'linked-damaged'
+  | 'linked-lost'
+  | 'linked-flash'
+  | 'linked-other-board'
 
 const MESSAGES: Record<FlashProblem, string> = {
   'no-serial': FLASH_COPY.needsChrome,
@@ -120,6 +139,20 @@ const MESSAGES: Record<FlashProblem, string> = {
     "Couldn't reach your screen over Wi-Fi. Check it's switched on and on the same Wi-Fi as this computer. In Chrome or Edge, allow this site to reach devices on your local network when asked.",
   'other-screen': "The screen at that address isn't a 1.9-inch ESPER screen. Set it up again with USB.",
   failed: "The picture didn't reach your screen. Try again.",
+  'hub-old':
+    'The board plugged in has firmware from before linking. Send anything to it over USB once to update it, then try again.',
+  'hub-radio-off': "The radio on the board plugged in didn't start. Restart it from the serial panel and try again.",
+  'hub-silent': 'The board plugged in stopped answering. Unplug it, plug it back in, and try again.',
+  'hub-child':
+    'The board plugged in is itself linked to another board, so it can’t send to others. Make it leave on the Boards page first.',
+  'linked-off': "That board didn't answer. Check it's switched on and near the board plugged in, then try again.",
+  'linked-busy': 'That board is busy with another send. Try again in a moment.',
+  'linked-too-big': "That's too big for the other board's memory.",
+  'linked-damaged': 'It arrived damaged at the other board, so it kept what it had. Try again.',
+  'linked-lost': 'The send was interrupted part way. Try again.',
+  'linked-flash': "The other board couldn't save it. Try again; if it keeps happening, update that board over USB.",
+  'linked-other-board':
+    'That board is a different kind from the one plugged in, so it can’t take this board’s firmware. Plug it in and update it over USB.',
 }
 
 /** With Wi-Fi off, USB is the only way: these don't point to Wi-Fi. */
@@ -139,9 +172,24 @@ export function needsChromeMessage(): string {
   return problemMessage('no-serial')
 }
 
+const HUB_PROBLEMS: Record<HubError['problem'], FlashProblem> = {
+  'old-firmware': 'hub-old',
+  'radio-off': 'hub-radio-off',
+  'no-answer': 'hub-silent',
+  child: 'hub-child',
+  off: 'linked-off',
+  busy: 'linked-busy',
+  'too-big': 'linked-too-big',
+  damaged: 'linked-damaged',
+  lost: 'linked-lost',
+  failed: 'linked-flash',
+  'other-board': 'linked-other-board',
+}
+
 /** Turns anything thrown during a send into a plain problem. */
 export function problemFor(error: unknown): { problem: FlashProblem; detail?: string } {
   if (error instanceof TooBigError) return { problem: 'too-big' }
+  if (error instanceof HubError) return { problem: HUB_PROBLEMS[error.problem] }
   if (error instanceof UsbError) return { problem: error.problem }
   if (error instanceof WifiError) {
     if (error.problem === 'blocked') return { problem: 'popup-blocked' }

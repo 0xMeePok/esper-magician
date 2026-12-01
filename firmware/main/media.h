@@ -52,6 +52,16 @@ esp_err_t media_write_begin(uint32_t total);
 esp_err_t media_write(const uint8_t *data, uint32_t len);
 // Writes the header and checks the result with media_load().
 esp_err_t media_write_end(void);
+// Gives up part way: what's stored reads as "nothing sent".
+void media_write_abort(void);
+
+// What the first stored picture is, without loading it: its kind
+// (media_format.h), CRC and length. False when nothing usable is stored.
+bool media_stored(uint8_t *kind, uint32_t *crc32, uint32_t *length);
+
+// Draws the stored picture again from the start (after something else drew
+// over the screen).
+void media_redraw(void);
 
 // Set after a new picture has been written; cleared when read.
 bool media_take_changed(void);

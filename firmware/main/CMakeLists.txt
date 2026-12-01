@@ -8,6 +8,11 @@ if(CONFIG_ESPER_WIFI)
     list(APPEND pages "receiver.html" "setup.html")
 endif()
 
+# Several screens run from one (ESPER_LINK): the radio link between boards.
+if(CONFIG_ESPER_LINK)
+    list(APPEND srcs "link.c" "link_core.c")
+endif()
+
 idf_component_register(
     SRCS ${srcs}
     INCLUDE_DIRS "."

@@ -22,6 +22,9 @@ CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE=y
 # (src/features.ts).
 CONFIG_ESPER_WIFI=n
 
+# Several screens run from one, by radio between boards (ESP-NOW, no router).
+CONFIG_ESPER_LINK=y
+
 # Wi-Fi, when on: a station on the home network, plus a setup hotspot when there isn't one.
 CONFIG_ESP_WIFI_SOFTAP_SUPPORT=y
 # Phones send long headers when they check for a sign-in page on the hotspot.

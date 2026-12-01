@@ -5,6 +5,7 @@ export const PAGES = [
   { id: 'pictures', path: '/', label: 'Pictures' },
   { id: 'text', path: '/text', label: 'Text' },
   { id: 'shots', path: '/shots', label: 'Shots' },
+  { id: 'boards', path: '/boards', label: 'Boards' },
 ] as const
 
 export type PageId = (typeof PAGES)[number]['id']

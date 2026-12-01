@@ -30,6 +30,23 @@ a new one over Wi-Fi:
   serves (`main/receiver.html`), which the website hands the picture to. The
   screen saves it to its `media` partition and shows it straight away.
 
+**Several screens from one** (`CONFIG_ESPER_LINK`, on; off whenever Wi-Fi is
+on, since both use the one radio): the board plugged into the website is the
+**hub**. On the website's Boards page it looks for boards for a minute, and a
+board held right next to it (heard at -45 dBm or stronger, a few centimetres)
+joins as its **child**: the two work out a shared key with X25519, and the child
+flashes green. From then on the website can send any picture, text design,
+clock or shot counter to a child, run the shot counter's commands on it, and
+update its firmware, all through the hub by ESP-NOW: Wi-Fi frames straight from
+board to board on channel 1, with no router and no network joined. Every frame
+is signed (HMAC-SHA256) with the pair's key, so a child only obeys its own hub,
+and an old frame played back is refused. Pictures from the website reach the hub
+over USB in 1 KB pieces; firmware the hub copies to a child of the same board
+from its own flash, so it doesn't have to come over USB at all. The hub and its
+children are kept in NVS, so they survive a restart and a USB install. The
+"link ..." commands and the hub's answers are in `main/link.h`, the frames in
+`main/link_core.h`.
+
 A text design from the website's Text page (media kind 3, see
 `main/scene_format.h`) is a background plus up to 32 sprites: pictures with
 see-through edges that the player moves and blinks itself, redrawing only what
@@ -89,19 +106,20 @@ From `partitions.media.csv`, which `src/flashLayout.ts` on the website follows:
 | --- | --- | --- | --- |
 | bootloader | 0x1000 | 26 KB | ESP-IDF bootloader |
 | partition table | 0x8000 | 3 KB | |
-| nvs | 0x9000 | 20 KB | Wi-Fi details |
+| nvs | 0x9000 | 20 KB | Wi-Fi details, the shot count, linked boards |
 | otadata | 0xE000 | 8 KB | which player slot to start |
-| ota_0 | 0x10000 | 896 KB | the player (about 850 KB) |
+| ota_0 | 0x10000 | 896 KB | the player (about 750 KB) |
 | ota_1 | 0xF0000 | 896 KB | room for the next player version |
 | media | 0x1D0000 | 2,240 KB | a 4 KB header, then the JPEG or GIF (up to 2.18 MB) |
 
 There are two player slots so a new version can be written into the spare one
 while the current one keeps running. With rollback on
 (`CONFIG_BOOTLOADER_APP_ROLLBACK_ENABLE`), a new version that crashes before it
-has started Wi-Fi and the web server goes back to the one before. A USB install
-always writes slot `ota_0` and resets `otadata`. Installing over Wi-Fi isn't
-built yet: it needs signed firmware, so nobody else on the Wi-Fi can install
-their own.
+has started goes back to the one before. A USB install always writes slot
+`ota_0` and resets `otadata`. A linked board's hub writes new firmware into its
+spare slot by radio, over frames only that hub can sign. Installing over Wi-Fi
+isn't built yet: it needs signed firmware, so nobody else on the Wi-Fi can
+install their own.
 
 The media header is described in `main/media_format.h`; the website writes it
 in `src/flash/mediaImage.ts`. The player checks the CRC of the whole picture

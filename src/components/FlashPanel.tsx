@@ -3,6 +3,8 @@ import { boardFor, boards, type BoardId } from '../boards.ts'
 import { wifiEnabled } from '../features.ts'
 import { FLASH_COPY, needsChromeMessage, problemMessage } from '../flash/copy.ts'
 import { busy, type ConnectState, type FlashState } from '../flash/useFlash.ts'
+import type { LinkedBoard } from '../link/hubLines.ts'
+import { setSendTarget, targetBoards, targetName, useLinked, useSendTarget, type Linked } from '../link/linked.ts'
 import './flash-panel.css'
 
 type FlashPanelProps = {
@@ -27,6 +29,11 @@ type FlashPanelProps = {
   onDismiss: () => void
   onSubmitWifi: (ssid: string, password: string) => void
   onSkipWifi: () => void
+  /**
+   * Sends by radio through the board plugged in to boards it added (the Boards page). Without it,
+   * sends only go to the board plugged in.
+   */
+  onStartLinked?: (to: LinkedBoard[]) => void
 }
 
 function percent(fraction: number): number {
@@ -42,30 +49,51 @@ export default function FlashPanel(props: FlashPanelProps) {
   const held = working || blocked !== null || state.phase === 'wifi-setup'
   const wifiDisabled = held || !wireless
   const usbDisabled = held || !usbAvailable || props.board === null
+  const linked = useLinked()
+  const target = useSendTarget()
+  const canLink = Boolean(props.onStartLinked) && linked.children.length > 0
+  // Null: this board, over USB (or Wi-Fi) as before.
+  const to = canLink ? targetBoards(target, linked) : null
 
   // Why a button that looks available can't go yet, said when it's clicked.
   const [why, setWhy] = useState<string | null>(null)
   let helper: string = !wifi ? FLASH_COPY.helperUsb : wireless ? FLASH_COPY.helperWifi : FLASH_COPY.connectFirst
+  if (to) helper = FLASH_COPY.linkedHelper
   if (blocked) helper = blocked
   else if (why) helper = why
 
   return (
     <section className="flash" aria-label="Put it on your screen">
-      {wifi ? <ScreenConnect {...props} disabled={working} /> : null}
-      <div className="flash__buttons">
-        {wifi ? (
+      {canLink ? <SendTo linked={linked} target={target} disabled={working} /> : null}
+      {wifi && !to ? <ScreenConnect {...props} disabled={working} /> : null}
+      <div className={`flash__buttons${to ? ' flash__buttons--one' : ''}`}>
+        {to ? (
+          <SendButton
+            label={FLASH_COPY.sendLinked(targetName(target, linked))}
+            disabled={held || !usbAvailable}
+            describedBy={helperId}
+            onClick={() => {
+              setWhy(null)
+              props.onStartLinked?.(to)
+            }}
+            onBlocked={() => setWhy(!usbAvailable ? needsChromeMessage() : null)}
+          />
+        ) : null}
+        {wifi && !to ? (
           <SendButton label={FLASH_COPY.sendWifi} disabled={wifiDisabled} describedBy={helperId} onClick={props.onStartWifi} />
         ) : null}
-        <SendButton
-          label={FLASH_COPY.sendUsb}
-          disabled={usbDisabled}
-          describedBy={helperId}
-          onClick={() => {
-            setWhy(null)
-            props.onStartUsb()
-          }}
-          onBlocked={() => setWhy(!usbAvailable ? needsChromeMessage() : props.board === null ? FLASH_COPY.pickBoard : null)}
-        />
+        {!to ? (
+          <SendButton
+            label={FLASH_COPY.sendUsb}
+            disabled={usbDisabled}
+            describedBy={helperId}
+            onClick={() => {
+              setWhy(null)
+              props.onStartUsb()
+            }}
+            onBlocked={() => setWhy(!usbAvailable ? needsChromeMessage() : props.board === null ? FLASH_COPY.pickBoard : null)}
+          />
+        ) : null}
       </div>
       <p id={helperId} className="helper flash__helper">
         {helper}
@@ -87,6 +115,27 @@ export default function FlashPanel(props: FlashPanelProps) {
         </details>
       ) : null}
     </section>
+  )
+}
+
+/** Where sends go: this board, or boards it added (by radio, through it). */
+function SendTo({ linked, target, disabled }: { linked: Linked; target: string; disabled: boolean }) {
+  const id = useId()
+  return (
+    <div className="flash__send-to">
+      <label className="field__label" htmlFor={id}>
+        {FLASH_COPY.sendTo}
+      </label>
+      <select id={id} value={target} disabled={disabled} onChange={(event) => setSendTarget(event.target.value)}>
+        <option value="self">{FLASH_COPY.sendToThis}</option>
+        {linked.children.map((child) => (
+          <option key={child.mac} value={child.mac}>
+            {child.name}
+          </option>
+        ))}
+        {linked.children.length > 1 ? <option value="children">{FLASH_COPY.sendToAll}</option> : null}
+      </select>
+    </div>
   )
 }
 
@@ -258,7 +307,12 @@ function FlashStatus({ state, onStartScreenPage, onDismiss, onSubmitWifi, onSkip
       )
     }
     case 'sending': {
-      const text = state.route === 'usb' ? FLASH_COPY.installing : FLASH_COPY.sendingWifi
+      const text =
+        state.route === 'link'
+          ? FLASH_COPY.sendingLinked(state.to ?? 'the other board')
+          : state.route === 'usb'
+            ? FLASH_COPY.installing
+            : FLASH_COPY.sendingWifi
       if (state.fraction === null) {
         // No progress to show: the screen draws its own bar while the picture arrives.
         return (
@@ -293,9 +347,11 @@ function FlashStatus({ state, onStartScreenPage, onDismiss, onSubmitWifi, onSkip
       return (
         <div className="flash__status flash__status--done flash__status--dismissable" aria-live="polite">
           <DismissButton onClick={onDismiss} />
-          <p>{FLASH_COPY.done}</p>
+          <p>{state.route === 'link' ? FLASH_COPY.doneLinked : FLASH_COPY.done}</p>
           <p className="helper">
-            {!wifiEnabled()
+            {state.route === 'link'
+              ? null
+              : !wifiEnabled()
               ? FLASH_COPY.doneUsbOnly
               : state.route === 'wifi'
                 ? FLASH_COPY.doneSentWifi

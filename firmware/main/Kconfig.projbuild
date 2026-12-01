@@ -34,6 +34,17 @@ menu "ESPER screen"
             never opens a hotspot. Turn it on together with VITE_WIFI on the
             website (src/features.ts).
 
+    config ESPER_LINK
+        bool "Link: run several screens from one"
+        depends on !ESPER_WIFI
+        default y
+        help
+            The board plugged into the website (the hub) adds others held
+            right next to it, then sends them pictures, firmware and
+            commands by radio (ESP-NOW): no router, and no Wi-Fi network is
+            joined. Off while Wi-Fi is on: both use the one radio, on
+            channels that would have to agree.
+
     config ESPER_SCREEN_BGR
         bool "Screen uses BGR colour order"
         default n
