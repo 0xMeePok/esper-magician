@@ -5,6 +5,9 @@
 #include "board.h"
 #include "esp32/rom/tjpgd.h"
 #include "clock.h"
+#if CONFIG_ESPER_LINK
+#include "near.h"
+#endif
 #include "esp_check.h"
 #include "esp_log.h"
 #include "esp_partition.h"
@@ -127,7 +130,8 @@ int media_brightness(void)
 bool media_is_animated(void)
 {
     return s_loaded && (s_header.kind == MEDIA_KIND_GIF || s_header.kind == MEDIA_KIND_SCENE ||
-                        s_header.kind == MEDIA_KIND_SHOTS || s_header.kind == MEDIA_KIND_CLOCK);
+                        s_header.kind == MEDIA_KIND_SHOTS || s_header.kind == MEDIA_KIND_CLOCK ||
+                        s_header.kind == MEDIA_KIND_NEAR);
 }
 
 static bool read_payload(void *ctx, uint32_t offset, uint8_t *buf, uint32_t len)
@@ -184,6 +188,9 @@ esp_err_t media_load_at(int index)
     scene_close();
     shots_close();
     clock_close();
+#if CONFIG_ESPER_LINK
+    near_screen_close();
+#endif
     ESP_RETURN_ON_FALSE(s_part, ESP_ERR_NOT_FOUND, TAG, "no media partition");
     // The first picture is always read from the start, so an empty or damaged
     // header is reported as such rather than as "no picture".
@@ -254,11 +261,19 @@ esp_err_t media_load_at(int index)
     } else if (s_header.kind == MEDIA_KIND_CLOCK) {
         ESP_RETURN_ON_ERROR(clock_open(s_part, s_base + MEDIA_HEADER_BYTES, s_header.length), TAG,
                             "clock won't open");
+    } else if (s_header.kind == MEDIA_KIND_NEAR) {
+#if CONFIG_ESPER_LINK
+        ESP_RETURN_ON_ERROR(near_screen_open(s_part, s_base + MEDIA_HEADER_BYTES, s_header.length), TAG,
+                            "proximity screen won't open");
+#else
+        ESP_LOGW(TAG, "the proximity screen needs the radio link (ESPER_LINK)");
+        return ESP_ERR_NOT_SUPPORTED;
+#endif
     }
     s_loaded = true;
     // The website compares this CRC with the one it sent.
-    static const char *const names[] = {"?", "JPEG", "GIF", "Text design", "Shot counter", "Clock"};
-    ESP_LOGI(TAG, "%s, %lu bytes, CRC 0x%08lx OK", names[s_header.kind <= 5 ? s_header.kind : 0],
+    static const char *const names[] = {"?", "JPEG", "GIF", "Text design", "Shot counter", "Clock", "Proximity"};
+    ESP_LOGI(TAG, "%s, %lu bytes, CRC 0x%08lx OK", names[s_header.kind <= 6 ? s_header.kind : 0],
              (unsigned long)s_header.length, (unsigned long)s_header.crc32);
     return ESP_OK;
 }
@@ -438,6 +453,11 @@ esp_err_t media_next_frame(uint32_t *delay_ms)
     if (s_loaded && s_header.kind == MEDIA_KIND_CLOCK) {
         return clock_next(delay_ms);
     }
+#if CONFIG_ESPER_LINK
+    if (s_loaded && s_header.kind == MEDIA_KIND_NEAR) {
+        return near_screen_next(delay_ms);
+    }
+#endif
     ESP_RETURN_ON_FALSE(s_gif, ESP_ERR_INVALID_STATE, TAG, "not an animation");
     if (s_canvas) {
         return next_frame_ahead(delay_ms);
@@ -467,6 +487,11 @@ esp_err_t media_show(uint32_t *delay_ms)
     if (s_header.kind == MEDIA_KIND_CLOCK) {
         return clock_show(delay_ms);
     }
+#if CONFIG_ESPER_LINK
+    if (s_header.kind == MEDIA_KIND_NEAR) {
+        return near_screen_show(delay_ms);
+    }
+#endif
     ESP_RETURN_ON_ERROR(screen_fill(SCREEN_BACKGROUND), TAG, "fill");
     if (s_header.kind == MEDIA_KIND_JPEG) {
         return show_jpeg();

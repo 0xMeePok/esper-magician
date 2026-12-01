@@ -10,7 +10,8 @@
 // BASE+1 .. BASE+15. How strongly two boards hear each other is the weaker of
 // their --rssi values. Its "serial port" is stdin and stdout: stdin takes the
 // website's lines ("link ...", then raw bytes after "link data", and "time MS
-// OFF"), plus these for tests: "ask-time", "note TEXT". Log lines go to
+// OFF", "near ..."), plus these for tests: "ask-time", "note TEXT", and "rssi
+// DBM", which changes how strongly this board is heard. Log lines go to
 // stdout as ESP-IDF prints them, and the stand-ins print "SIM ..." lines for
 // what happened to the screen, flash and clock. --tap writes each frame this
 // board sends, as hex, one per line.
@@ -46,6 +47,7 @@
 #include "link_core.h"
 #include "media.h"
 #include "media_format.h"
+#include "near.h"
 #include "nvs.h"
 #include "psa/crypto.h"
 #include "screen.h"
@@ -53,7 +55,7 @@
 
 static uint8_t s_mac[6];
 static int s_base;
-static int s_rssi = -30;
+static volatile int s_rssi = -30;
 static const char *s_nvs_dir = ".";
 static FILE *s_tap;
 static pthread_mutex_t s_out = PTHREAD_MUTEX_INITIALIZER;
@@ -834,6 +836,11 @@ int main(int argc, char **argv)
             char *end = NULL;
             long long ms = strtoll(line + 5, &end, 10);
             clock_set_time(ms, atoi(end));
+        } else if (strncmp(line, "near", 4) == 0) {
+            near_serial_line(line);
+        } else if (strncmp(line, "rssi ", 5) == 0) {
+            s_rssi = atoi(line + 5);
+            say("SIM rssi %d", s_rssi);
         } else if (strcmp(line, "ask-time") == 0) {
             link_ask_time();
         } else if (strncmp(line, "note ", 5) == 0) {

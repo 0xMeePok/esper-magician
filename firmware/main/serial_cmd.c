@@ -12,6 +12,7 @@
 #include "shots.h"
 #if CONFIG_ESPER_LINK
 #include "link.h"
+#include "near.h"
 #endif
 
 static const char *TAG = "shots";
@@ -75,6 +76,10 @@ void serial_cmd_feed(uint8_t byte)
 #if CONFIG_ESPER_LINK
         if (strncmp(s_line, "link", 4) == 0 && (s_line[4] == ' ' || s_line[4] == '?' || s_line[4] == '\0')) {
             s_raw_left = link_serial_line(s_line);
+            return;
+        }
+        if (strncmp(s_line, "near", 4) == 0 && (s_line[4] == ' ' || s_line[4] == '?' || s_line[4] == '\0')) {
+            near_serial_line(s_line);
             return;
         }
 #endif

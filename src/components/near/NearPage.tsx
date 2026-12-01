@@ -1,0 +1,556 @@
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react'
+import { needsChromeMessage, problemFor, problemMessage } from '../../flash/copy.ts'
+import type { FlashSource } from '../../flash/deviceAsset.ts'
+import { NEAR_TYPE } from '../../flash/mediaImage.ts'
+import { busy as flashBusy, useFlash } from '../../flash/useFlash.ts'
+import { mediaBudget } from '../../flashLayout.ts'
+import { HubError } from '../../link/hub.ts'
+import { NearBoard, type NearList, type PairedBoard } from '../../near/nearBoard.ts'
+import { NEAR_H, NEAR_MAX, NEAR_W, PALETTE_RGB, nearImageData, packNear, type NearView } from '../../near/nearCore.ts'
+import { SCREEN, SCREEN_ID } from '../../screens.ts'
+import FlashPanel from '../FlashPanel.tsx'
+import Footer from '../Footer.tsx'
+import Header from '../Header.tsx'
+import SerialPanel from '../SerialPanel.tsx'
+import '../board-screen.css'
+import './near-page.css'
+
+/** How often the page asks the board how near its boards are. */
+const ASK_EVERY_MS = 2000
+/** The board's answers to that, left out of the serial output so they don't bury the rest. */
+const ASKED = /near: @(near|near-me|near-list)\b/
+/** A board's name fits 23 bytes on the board: plain letters, about that many. */
+const NAME_MAX = 23
+
+/** What the preview shows before a board is connected. */
+const SAMPLE: NearView = {
+  own: 'Your board',
+  pairing: false,
+  items: [
+    { name: 'Bar left', zone: 'here', cm: 25 },
+    { name: 'Door', zone: 'close', cm: 160 },
+    { name: 'Sam', zone: 'room', cm: 640 },
+    { name: 'Kitchen', zone: 'away', cm: 0 },
+  ],
+}
+
+function viewOf(list: NearList): NearView {
+  return {
+    own: list.me.name,
+    pairing: list.me.pairing,
+    items: list.boards.map((board) => ({ name: board.name, zone: board.zone, cm: board.cm ?? 0 })),
+  }
+}
+
+function distance(cm: number): string {
+  return cm < 100 ? `${cm} cm` : `${(cm / 100).toFixed(1)} m`
+}
+
+/** How near, in words, for the list on the page. */
+function whereIs(board: PairedBoard): string {
+  switch (board.zone) {
+    case 'here':
+      return 'Right here'
+    case 'close':
+      return `Close by: about ${distance(board.cm ?? 0)}`
+    case 'room':
+      return `In the room: about ${distance(board.cm ?? 0)}`
+    case 'far':
+      return 'Far off: 10 m or more'
+    case 'away':
+      return board.seen === null ? 'Away' : `Away: not heard for ${board.seen} s`
+    default:
+      return 'Not heard since the board started'
+  }
+}
+
+const swatch = (index: number) => {
+  const [r, g, b] = PALETTE_RGB[index % NEAR_MAX]!
+  return `rgb(${r} ${g} ${b})`
+}
+
+function messageFor(error: unknown): string {
+  const { problem, detail } = problemFor(error)
+  if (problem === 'hub-old') {
+    return 'The board plugged in has firmware from before proximity. Send anything to it over USB once to update it, then connect again.'
+  }
+  return problemMessage(problem, detail)
+}
+
+type Status = { kind: 'idle' } | { kind: 'working'; text: string } | { kind: 'error'; text: string }
+
+/**
+ * The Proximity page: pair boards once, held together, then see how near each one is, live from the
+ * board plugged in, and put the proximity screen on any of them (firmware/main/near.h).
+ */
+export default function NearPage() {
+  const flash = useFlash({
+    screen: SCREEN,
+    budget: mediaBudget(SCREEN_ID),
+    source: async (): Promise<FlashSource> => ({
+      kind: 'ready',
+      blob: new Blob([packNear().slice().buffer], { type: NEAR_TYPE }),
+      type: NEAR_TYPE,
+    }),
+    identity: () => ({ item: 'near', version: '1' }),
+  })
+  const connected = flash.monitoring
+  // The effects below reach the USB link through this, so they don't restart on every render.
+  const flashRef = useRef(flash)
+  useEffect(() => {
+    flashRef.current = flash
+  })
+  const [heard, setList] = useState<NearList | null>(null)
+  const [shownStatus, setStatus] = useState<Status>({ kind: 'idle' })
+  const [pairedNow, setPairedNow] = useState<string[]>([])
+  const [pairUntil, setPairUntil] = useState(0)
+  const [now, setNow] = useState(() => Date.now())
+  const [asking, setAsking] = useState(0) // bumped to start asking again after a failure
+  const canvasRef = useRef<HTMLCanvasElement>(null)
+
+  // Unplugged: what it last said no longer holds.
+  const list = connected ? heard : null
+  const status: Status = !connected && shownStatus.kind === 'working' ? { kind: 'idle' } : shownStatus
+  const pairing = Boolean(list?.me.pairing)
+  const secondsLeft = pairing ? Math.max(0, Math.round((pairUntil - now) / 1000)) : 0
+
+  // Ask the board every couple of seconds while it's connected.
+  useEffect(() => {
+    if (!connected) return
+    let stopped = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const ask = async () => {
+      const port = flashRef.current.port()
+      if (!port || stopped) return
+      try {
+        const next = await new NearBoard(port).list()
+        if (stopped) return
+        setList(next)
+        timer = setTimeout(() => void ask(), ASK_EVERY_MS)
+      } catch (error) {
+        if (!stopped) setStatus({ kind: 'error', text: messageFor(error) })
+      }
+    }
+    void ask()
+    return () => {
+      stopped = true
+      clearTimeout(timer)
+    }
+  }, [connected, asking])
+
+  // Boards that pair while it's looking.
+  useEffect(() => {
+    if (!connected) return
+    const port = flashRef.current.port()
+    if (!port) return
+    return new NearBoard(port).events((event) => {
+      if (event.type === 'paired') setPairedNow((names) => [...names, event.name])
+    })
+  }, [connected])
+
+  // The countdown while pairing.
+  useEffect(() => {
+    if (!pairing) return
+    const timer = setInterval(() => setNow(Date.now()), 1000)
+    return () => clearInterval(timer)
+  }, [pairing])
+
+  // The preview: what the board shows now, or an example before one is connected.
+  const view = list ? viewOf(list) : SAMPLE
+  useEffect(() => {
+    const ctx = canvasRef.current?.getContext('2d')
+    if (!ctx || typeof ImageData === 'undefined') return
+    ctx.putImageData(nearImageData(view), 0, 0)
+  })
+
+  function near(): NearBoard | null {
+    const port = flash.port()
+    return port ? new NearBoard(port) : null
+  }
+
+  async function connect() {
+    if (!flash.usbAvailable) {
+      setStatus({ kind: 'error', text: needsChromeMessage() })
+      return
+    }
+    setStatus({ kind: 'working', text: 'Asking the board plugged in which boards it’s paired with…' })
+    try {
+      const port = await flash.connectPort()
+      if (!port) {
+        setStatus({ kind: 'idle' })
+        return
+      }
+      setList(await new NearBoard(port).list())
+      setStatus({ kind: 'idle' })
+      setAsking((n) => n + 1)
+    } catch (error) {
+      setStatus({ kind: 'error', text: messageFor(error) })
+    }
+  }
+
+  async function startPairing() {
+    const board = near()
+    if (!board) return
+    try {
+      const seconds = await board.startPairing()
+      setPairedNow([])
+      setNow(Date.now())
+      setPairUntil(Date.now() + seconds * 1000)
+      setList(await board.list())
+    } catch (error) {
+      setStatus({ kind: 'error', text: messageFor(error) })
+    }
+  }
+
+  async function stopPairing() {
+    const board = near()
+    if (!board) return
+    await board.stopPairing()
+    setList(await board.list().catch(() => list))
+  }
+
+  async function rename(name: string) {
+    const board = near()
+    if (!board) return
+    try {
+      await board.rename(name)
+      setList(await board.list())
+    } catch (error) {
+      setStatus({ kind: 'error', text: messageFor(error) })
+    }
+  }
+
+  const ready = connected && status.kind !== 'working'
+
+  return (
+    <div className="page">
+      <Header page="proximity" />
+      <main className="page-main near-page">
+        <div className="preview-column near-page__preview">
+          <div className="near-preview">
+            <div className="near-preview__frame">
+              <canvas
+                ref={canvasRef}
+                className="near-preview__canvas"
+                width={NEAR_W}
+                height={NEAR_H}
+                role="img"
+                aria-label={
+                  view.items.length
+                    ? `The proximity screen: ${view.items.map((item) => `${item.name}, ${item.zone}`).join('; ')}`
+                    : 'The proximity screen, with no boards paired yet'
+                }
+              />
+            </div>
+            <p className="helper near-preview__caption">
+              {list ? 'What the board plugged in shows, live.' : 'An example: connect a board to see its own.'}
+            </p>
+          </div>
+
+          <FlashPanel
+            state={flash.state}
+            blocked={null}
+            screenUrl={flash.device?.url ?? null}
+            connect={flash.connect}
+            onConnect={flash.connectScreen}
+            onKeepAddress={flash.keepAddress}
+            onForgetScreen={flash.forgetScreen}
+            usbAvailable={flash.usbAvailable}
+            board={flash.board}
+            onChooseBoard={flash.chooseBoard}
+            onStartWifi={flash.startWifi}
+            onStartUsb={flash.startUsb}
+            onStartLinked={flash.startLinked}
+            onStartScreenPage={flash.startScreenPage}
+            onDismiss={flash.dismiss}
+            onSubmitWifi={(ssid, password) => void flash.submitWifi(ssid, password)}
+            onSkipWifi={flash.skipWifi}
+          />
+          <p className="helper near-page__send-note">
+            Sending puts the proximity screen on a board: its paired boards on a radar, and how far each one is. Pairing works whatever a
+            board shows.
+          </p>
+          {flash.usbAvailable ? (
+            <SerialPanel
+              log={flash.log}
+              expected={flash.expected}
+              monitoring={flash.monitoring}
+              busy={flashBusy(flash.state)}
+              onWatch={flash.watchSerial}
+              onRestart={flash.restartScreen}
+              onStop={flash.stopSerial}
+              knownUrl={flash.device?.url ?? null}
+              onUseScreen={flash.useScreen}
+              usbAvailable={flash.usbAvailable}
+              wifiLog={flash.wifiLog}
+              onWatchWifi={flash.startWifiLog}
+              onStopWifi={flash.stopWifiLog}
+              hide={ASKED}
+            />
+          ) : null}
+        </div>
+
+        <div className="controls near-page__controls">
+          <section className="panel near-panel" aria-labelledby="near-board-heading">
+            <h2 id="near-board-heading">The board plugged in</h2>
+            {list ? (
+              <OwnName name={list.me.name} disabled={!ready} onSave={(name) => void rename(name)} />
+            ) : (
+              <>
+                <p className="helper">Plug in one of your boards and connect to pair it, name it, and see how near the others are.</p>
+                <button type="button" className="button button-primary" onClick={() => void connect()} disabled={status.kind === 'working'}>
+                  Connect to it
+                </button>
+              </>
+            )}
+            <StatusLine status={status} onRetry={connected ? () => setAsking((n) => n + 1) : null} onDismiss={() => setStatus({ kind: 'idle' })} />
+          </section>
+
+          <section className="panel near-panel" aria-labelledby="near-pair-heading">
+            <h2 id="near-pair-heading">Pair a board</h2>
+            <ol className="near-steps">
+              <li>Put the ESPER firmware on the other board once over USB, like any screen, and power it.</li>
+              <li>Click “Look for a board”, then hold it right next to the board plugged in, a few centimetres apart.</li>
+              <li>It flashes blue when they’re paired. Pair as many as you like, up to {NEAR_MAX}.</li>
+            </ol>
+            {pairing ? (
+              <div className="near-pairing" aria-live="polite">
+                <p>Looking for a board… {secondsLeft} s left.</p>
+                {pairedNow.length ? <p>Paired: {pairedNow.join(', ')}</p> : null}
+                <button type="button" className="button button-file" onClick={() => void stopPairing()}>
+                  Stop looking
+                </button>
+              </div>
+            ) : (
+              <button type="button" className="button button-primary" onClick={() => void startPairing()} disabled={!ready || !list}>
+                Look for a board
+              </button>
+            )}
+            {!connected ? <p className="helper">Connect to the board plugged in first.</p> : null}
+          </section>
+
+          <section className="panel near-panel" aria-labelledby="near-list-heading">
+            <h2 id="near-list-heading">Paired boards</h2>
+            {!list ? (
+              <p className="helper">Connect to see the boards it’s paired with.</p>
+            ) : list.boards.length === 0 ? (
+              <p className="helper">None yet: pair one above.</p>
+            ) : (
+              <ul className="near-list">
+                {list.boards.map((board, index) => (
+                  <PairedRow
+                    key={board.mac}
+                    board={board}
+                    colour={swatch(index)}
+                    disabled={!ready}
+                    near={near}
+                    onChanged={async () => {
+                      const fresh = await near()?.list().catch(() => null)
+                      if (fresh) setList(fresh)
+                    }}
+                  />
+                ))}
+              </ul>
+            )}
+          </section>
+
+          <section className="panel near-panel" aria-labelledby="near-how-heading">
+            <h2 id="near-how-heading">How near is measured</h2>
+            <p>
+              Every second each board says “I’m here” by radio, and how strongly it hears each of its boards. Both boards of a pair share
+              what they hear, so they show the same.
+            </p>
+            <ul className="near-zones">
+              <li>
+                <strong>Right here</strong>: under 50 cm
+              </li>
+              <li>
+                <strong>Close by</strong>: 50 cm to 3 m
+              </li>
+              <li>
+                <strong>In the room</strong>: 3 to 10 m
+              </li>
+              <li>
+                <strong>Far off</strong>: heard, but 10 m or more (up to about 20–50 m indoors)
+              </li>
+              <li>
+                <strong>Away</strong>: not heard for 10 seconds
+              </li>
+            </ul>
+            <p className="helper">
+              Distances come from signal strength, so walls, people and how a board faces move them about. They’re a guide, not a tape
+              measure. Calibrating a pair at 1 m makes them closer to right.
+            </p>
+          </section>
+        </div>
+      </main>
+      <Footer />
+    </div>
+  )
+}
+
+function StatusLine({ status, onRetry, onDismiss }: { status: Status; onRetry: (() => void) | null; onDismiss: () => void }) {
+  if (status.kind === 'working') {
+    return (
+      <div className="flash__status" aria-live="polite">
+        <p>{status.text}</p>
+        <div className="flash__bar flash__bar--busy" role="progressbar" aria-label={status.text} />
+      </div>
+    )
+  }
+  if (status.kind === 'error') {
+    return (
+      <div className="near-error">
+        <p className="board-error" role="alert">
+          {status.text}
+        </p>
+        <div className="near-row-actions">
+          {onRetry ? (
+            <button
+              type="button"
+              className="button button-file"
+              onClick={() => {
+                onDismiss()
+                onRetry()
+              }}
+            >
+              Ask again
+            </button>
+          ) : null}
+          <button type="button" className="link-button" onClick={onDismiss}>
+            Dismiss
+          </button>
+        </div>
+      </div>
+    )
+  }
+  return <p className="visually-hidden" aria-live="polite" />
+}
+
+function OwnName({ name, disabled, onSave }: { name: string; disabled: boolean; onSave: (name: string) => void }) {
+  const id = useId()
+  const [draft, setDraft] = useState<string | null>(null)
+  const value = draft ?? name
+
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    const clean = value.trim()
+    if (clean && clean !== name) onSave(clean)
+    setDraft(null)
+  }
+
+  return (
+    <form className="near-name" onSubmit={submit}>
+      <label className="field__label" htmlFor={id}>
+        Its name
+      </label>
+      <p className="helper">On its screen, and what the boards it pairs with call it.</p>
+      <div className="near-name__row">
+        <input id={id} value={value} maxLength={NAME_MAX} onChange={(event) => setDraft(event.target.value)} disabled={disabled} />
+        <button type="submit" className="button button-file" disabled={disabled || draft === null || !value.trim() || value.trim() === name}>
+          Save
+        </button>
+      </div>
+    </form>
+  )
+}
+
+function PairedRow({
+  board,
+  colour,
+  disabled,
+  near,
+  onChanged,
+}: {
+  board: PairedBoard
+  colour: string
+  disabled: boolean
+  near: () => NearBoard | null
+  onChanged: () => Promise<void>
+}) {
+  const [step, setStep] = useState<'idle' | 'calibrate' | 'forget' | 'working'>('idle')
+  const [error, setError] = useState<string | null>(null)
+  const [note, setNote] = useState<string | null>(null)
+  const heard = board.zone === 'here' || board.zone === 'close' || board.zone === 'room' || board.zone === 'far'
+
+  async function run(action: (board: NearBoard) => Promise<void>, done: string | null) {
+    const client = near()
+    if (!client) return
+    setStep('working')
+    setError(null)
+    try {
+      await action(client)
+      setNote(done)
+      await onChanged()
+    } catch (problem) {
+      setError(
+        problem instanceof HubError && problem.problem === 'off' ? 'It isn’t heard right now: bring it in range and try again.' : messageFor(problem),
+      )
+    }
+    setStep('idle')
+  }
+
+  return (
+    <li className="near-board">
+      <div className="near-board__head">
+        <span className="near-board__swatch" style={{ background: colour }} aria-hidden="true" />
+        <h3 className="near-board__name">{board.name}</h3>
+      </div>
+      <p className={`near-board__where${heard ? '' : ' near-board__where--gone'}`}>{whereIs(board)}</p>
+      {heard ? (
+        <p className="helper">
+          {board.mine !== null ? `This board hears it at ${board.mine} dBm` : 'Not heard by this board yet'}
+          {board.theirs !== null ? `; it hears this one at ${board.theirs} dBm` : ''}.{' '}
+          {board.ref !== null ? `Calibrated: ${board.ref} dBm is 1 m.` : 'Not calibrated yet.'}
+        </p>
+      ) : null}
+      {note ? <p className="near-note">{note}</p> : null}
+      {error ? (
+        <p className="board-error" role="alert">
+          {error}
+        </p>
+      ) : null}
+
+      {step === 'calibrate' ? (
+        <div className="near-confirm" role="group" aria-label={`Calibrate ${board.name}`}>
+          <p>Stand the two boards 1 m apart, wait about 15 seconds for the readings to settle, then calibrate. Both boards keep it.</p>
+          <div className="near-row-actions">
+            <button
+              type="button"
+              className="button button-primary"
+              onClick={() =>
+                void run((client) => client.calibrate(board.mac), 'Calibrated: what they hear each other at now counts as 1 m, on both boards.')
+              }
+            >
+              Calibrate now
+            </button>
+            <button type="button" className="button button-file" onClick={() => setStep('idle')}>
+              Cancel
+            </button>
+          </div>
+        </div>
+      ) : step === 'forget' ? (
+        <div className="near-confirm near-confirm--danger" role="group" aria-label={`Forget ${board.name}?`}>
+          <p>Forget {board.name}? This board stops showing it. Forget this one on {board.name} too, or it keeps looking for it.</p>
+          <div className="near-row-actions">
+            <button type="button" className="button button-file near-danger" onClick={() => void run((client) => client.forget(board.mac), null)}>
+              Forget it
+            </button>
+            <button type="button" className="button button-file" onClick={() => setStep('idle')}>
+              Keep it
+            </button>
+          </div>
+        </div>
+      ) : (
+        <div className="near-row-actions">
+          <button type="button" className="button button-file" onClick={() => setStep('calibrate')} disabled={disabled || step === 'working' || !heard}>
+            Calibrate at 1 m
+          </button>
+          <button type="button" className="button button-file" onClick={() => setStep('forget')} disabled={disabled || step === 'working'}>
+            Forget
+          </button>
+        </div>
+      )}
+    </li>
+  )
+}

@@ -188,35 +188,46 @@ size_t link_frame_build(uint8_t *out, uint8_t type, uint32_t seq, uint32_t nonce
     return LINK_HEADER_LEN + payload_len;
 }
 
-static void tag_for(const uint8_t key[LINK_KEY_LEN], const uint8_t from[LINK_MAC_LEN],
-                    const uint8_t to[LINK_MAC_LEN], const uint8_t *frame, size_t len, uint8_t tag[32])
+void link_tag(const uint8_t key[LINK_KEY_LEN], const uint8_t from[LINK_MAC_LEN], const uint8_t to[LINK_MAC_LEN],
+              const uint8_t *frame, size_t len, uint8_t tag[LINK_TAG_LEN])
 {
+    uint8_t full[32];
     link_hmac_t m;
     link_hmac_init(&m, key, LINK_KEY_LEN);
     link_hmac_update(&m, from, LINK_MAC_LEN);
     link_hmac_update(&m, to, LINK_MAC_LEN);
     link_hmac_update(&m, frame, len);
-    link_hmac_final(&m, tag);
+    link_hmac_final(&m, full);
+    memcpy(tag, full, LINK_TAG_LEN);
+}
+
+bool link_tag_equal(const uint8_t a[LINK_TAG_LEN], const uint8_t b[LINK_TAG_LEN])
+{
+    // Every byte, so how long the check takes says nothing about the tag.
+    uint8_t diff = 0;
+    for (int i = 0; i < LINK_TAG_LEN; i++) {
+        diff |= a[i] ^ b[i];
+    }
+    return diff == 0;
 }
 
 size_t link_sign(const uint8_t key[LINK_KEY_LEN], const uint8_t from[LINK_MAC_LEN],
                  const uint8_t to[LINK_MAC_LEN], uint8_t *frame, size_t len)
 {
-    uint8_t tag[32];
-    tag_for(key, from, to, frame, len, tag);
-    memcpy(frame + len, tag, LINK_TAG_LEN);
+    link_tag(key, from, to, frame, len, frame + len);
     return len + LINK_TAG_LEN;
 }
 
+// Offers go to anyone, and a presence frame carries a tag for each board it's for.
 static bool signed_type(uint8_t type)
 {
-    return type != LINK_OFFER;
+    return type != LINK_OFFER && type != LINK_PAIR && type != LINK_PRESENCE;
 }
 
 bool link_frame_parse(const uint8_t *frame, size_t len, link_frame_t *out)
 {
     if (len < LINK_HEADER_LEN || len > LINK_FRAME_MAX || frame[0] != 'E' || frame[1] != 'L' ||
-        frame[2] != LINK_VERSION || frame[3] < LINK_OFFER || frame[3] > LINK_NOTE) {
+        frame[2] != LINK_VERSION || frame[3] < LINK_OFFER || frame[3] > LINK_PRESENCE) {
         return false;
     }
     size_t tag = signed_type(frame[3]) ? LINK_TAG_LEN : 0;
@@ -237,14 +248,9 @@ bool link_verify(const uint8_t key[LINK_KEY_LEN], const uint8_t from[LINK_MAC_LE
     if (len < LINK_HEADER_LEN + LINK_TAG_LEN) {
         return false;
     }
-    uint8_t tag[32];
-    tag_for(key, from, to, frame, len - LINK_TAG_LEN, tag);
-    // Compare every byte, so how long the check takes says nothing about the tag.
-    uint8_t diff = 0;
-    for (int i = 0; i < LINK_TAG_LEN; i++) {
-        diff |= tag[i] ^ frame[len - LINK_TAG_LEN + i];
-    }
-    return diff == 0;
+    uint8_t tag[LINK_TAG_LEN];
+    link_tag(key, from, to, frame, len - LINK_TAG_LEN, tag);
+    return link_tag_equal(tag, frame + len - LINK_TAG_LEN);
 }
 
 link_seq_t link_seq_check(uint32_t last, uint32_t seq)

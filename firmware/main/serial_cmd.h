@@ -6,6 +6,7 @@
 //   time MS OFF    the time now (milliseconds since 1970, UTC) and the
 //                  clock's minutes ahead of UTC, for the digital clock
 //   link ...       several screens run from this one (link.h)
+//   near ...       proximity between paired boards (near.h)
 // The answers are log lines ("shots: count N", "shots: drink beer, turn 0").
 #pragma once
 

@@ -33,6 +33,8 @@ type SerialPanelProps = {
   onWatch: () => void
   onRestart: () => void
   onStop: () => void
+  /** Lines a page asks the board for every few seconds, left out so they don't bury the rest. */
+  hide?: RegExp
 }
 
 const VIEW_STORAGE_KEY = 'esper-magician:serial-view'
@@ -59,7 +61,11 @@ export default function SerialPanel(props: SerialPanelProps) {
   const view: View = wifiOn ? chosenView : 'all'
   const checks = useMemo(() => checkBoardLog(log, expected), [log, expected])
   const wifi = useMemo(() => screenWifi(log), [log])
-  const shown = useMemo(() => (view === 'wifi' ? log.filter(isWifiLine) : log), [log, view])
+  const { hide } = props
+  const shown = useMemo(() => {
+    const lines = view === 'wifi' ? log.filter(isWifiLine) : log
+    return hide ? lines.filter((line) => !hide.test(line.text)) : lines
+  }, [log, view, hide])
   const heardBoard = log.some((line) => line.source === 'board')
 
   useEffect(() => {

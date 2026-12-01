@@ -47,6 +47,22 @@ children are kept in NVS, so they survive a restart and a USB install. The
 "link ..." commands and the hub's answers are in `main/link.h`, the frames in
 `main/link_core.h`.
 
+**Proximity** (with the link): two boards pair once on the website's
+Proximity page, held side by side like adding a board, and agree a key the
+same way. A board can pair with up to 8 others, whatever it shows, and as well
+as being a hub or a child. After that each one sends a short "I'm here" frame
+every second: its name, and how strongly it hears each of its boards, with a
+tag for each made with that pair's key, so only they can check it. Each board
+smooths what it hears, averages it with what the other says it hears, and
+turns that into a distance: the pair's 1 m reading (-50 dBm until calibrated
+on the website), ten times further for every 25 dB weaker. That gives right
+here (under 50 cm), close (to 3 m), in the room (to 10 m), far (heard, but
+further) and away (not heard for 10 s). Signal strength moves with walls,
+people and which way a board faces, so it's a guide rather than a measurement.
+The proximity screen (media kind 6, `main/near_core.h`) shows the board's
+paired boards on a radar and in a list. The "near ..." commands are in
+`main/near.h`.
+
 A text design from the website's Text page (media kind 3, see
 `main/scene_format.h`) is a background plus up to 32 sprites: pictures with
 see-through edges that the player moves and blinks itself, redrawing only what
@@ -106,9 +122,9 @@ From `partitions.media.csv`, which `src/flashLayout.ts` on the website follows:
 | --- | --- | --- | --- |
 | bootloader | 0x1000 | 26 KB | ESP-IDF bootloader |
 | partition table | 0x8000 | 3 KB | |
-| nvs | 0x9000 | 20 KB | Wi-Fi details, the shot count, linked boards |
+| nvs | 0x9000 | 20 KB | Wi-Fi details, the shot count, linked and paired boards |
 | otadata | 0xE000 | 8 KB | which player slot to start |
-| ota_0 | 0x10000 | 896 KB | the player (about 750 KB) |
+| ota_0 | 0x10000 | 896 KB | the player (about 760 KB) |
 | ota_1 | 0xF0000 | 896 KB | room for the next player version |
 | media | 0x1D0000 | 2,240 KB | a 4 KB header, then the JPEG or GIF (up to 2.18 MB) |
 

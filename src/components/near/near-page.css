@@ -1,0 +1,182 @@
+/* The Proximity page: the board's screen and sending on one side, pairing and the paired boards on the other. */
+
+.near-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.near-preview__frame {
+  display: inline-flex;
+  padding: 12px;
+  background: var(--color-bezel);
+  border-radius: var(--radius-bezel);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 6%) inset, 0 8px 24px rgb(0 0 0 / 18%);
+}
+
+.near-preview__canvas {
+  display: block;
+  width: min(340px, calc(100vw - 72px));
+  height: auto;
+  aspect-ratio: 170 / 320;
+  image-rendering: pixelated;
+}
+
+.near-preview__caption,
+.near-page__send-note {
+  max-width: 44ch;
+  text-align: center;
+}
+
+.near-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--color-ink);
+}
+
+.near-panel p {
+  margin: 0;
+}
+
+.near-page .button:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+
+.near-steps,
+.near-zones {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  line-height: 22px;
+}
+
+.near-pairing {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-control);
+  background: var(--color-selected);
+}
+
+.near-name {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.near-name__row {
+  display: flex;
+  gap: 8px;
+}
+
+.near-name__row input {
+  flex: 1;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+}
+
+.near-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.near-board {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+}
+
+.near-board__head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.near-board__swatch {
+  flex: 0 0 12px;
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.near-board__name {
+  margin: 0;
+  font-size: 17px;
+  line-height: 24px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.near-board__where {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 500;
+}
+
+.near-board__where--gone {
+  color: var(--color-secondary);
+}
+
+.near-note {
+  padding: 8px 12px;
+  border-radius: var(--radius-control);
+  background: var(--color-selected);
+  font-size: 14px;
+  line-height: 20px;
+}
+
+.near-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.near-confirm {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: var(--radius-control);
+  background: var(--color-selected);
+}
+
+.near-confirm--danger {
+  background: var(--color-error-bg);
+}
+
+.near-danger {
+  color: var(--color-danger);
+  border-color: var(--color-danger);
+}
+
+.near-error {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.near-page .near-confirm .button-primary {
+  width: auto;
+}

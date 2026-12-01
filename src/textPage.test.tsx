@@ -81,6 +81,7 @@ describe('navbar', () => {
       ['Text', '/text'],
       ['Shots', '/shots'],
       ['Boards', '/boards'],
+      ['Proximity', '/proximity'],
     ])
     expect(container.querySelector('[aria-current="page"]')?.textContent).toBe('Text')
     expect(container.textContent).toContain('My designs')

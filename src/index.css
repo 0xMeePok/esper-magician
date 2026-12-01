@@ -137,6 +137,18 @@ input {
   text-decoration: none;
 }
 
+/* Five pages don't fit a phone's width in one row: wrap, a little tighter. */
+@media (max-width: 560px) {
+  .site-nav {
+    flex-wrap: wrap;
+    border-radius: 20px;
+  }
+
+  .site-nav__link {
+    padding: 6px 12px;
+  }
+}
+
 .site-nav__link:hover {
   background: var(--color-selected);
 }

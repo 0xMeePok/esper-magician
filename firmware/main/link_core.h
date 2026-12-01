@@ -60,6 +60,13 @@ typedef enum {
     LINK_TIME_ASK,  // child -> hub: the clock needs the time
     LINK_TIME,      // hub -> child: epoch_ms(8) offset_min(2, signed)
     LINK_NOTE,      // child -> hub: a line for the website, such as "shots: count 4"
+    // Proximity between paired boards (near.c):
+    LINK_PAIR,        // a board pairing -> anyone: pub[32] name[24]. Not signed.
+    LINK_PAIR_ACCEPT, // -> the board pairing: pub[32] name[24]; nonce = the sender's
+    LINK_PAIR_DONE,   // the board pairing -> it: name[24]; seq 1. They're paired.
+    LINK_PRESENCE,    // a paired board -> anyone, every second: "I'm here, and this is how
+                      // well I hear each of my boards". Signed for each of them in turn
+                      // (see near.c), not with one tag at the end.
 } link_type_t;
 
 // What a LINK_BEGIN sends.
@@ -127,6 +134,13 @@ size_t link_sign(const uint8_t key[LINK_KEY_LEN], const uint8_t from[LINK_MAC_LE
 // Reads a frame's header. False when it isn't one of ours. For signed types
 // the payload stops before the tag; check it with link_verify().
 bool link_frame_parse(const uint8_t *frame, size_t len, link_frame_t *out);
+
+// The tag for `len` bytes of a frame going from `from` to `to`.
+void link_tag(const uint8_t key[LINK_KEY_LEN], const uint8_t from[LINK_MAC_LEN], const uint8_t to[LINK_MAC_LEN],
+              const uint8_t *frame, size_t len, uint8_t tag[LINK_TAG_LEN]);
+
+// Compares two tags in the same time whatever they hold.
+bool link_tag_equal(const uint8_t a[LINK_TAG_LEN], const uint8_t b[LINK_TAG_LEN]);
 
 // True when the frame's tag is right for this key and these addresses.
 bool link_verify(const uint8_t key[LINK_KEY_LEN], const uint8_t from[LINK_MAC_LEN],
