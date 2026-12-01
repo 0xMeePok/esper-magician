@@ -5,159 +5,15 @@
  * pass ESP-NOW frames to each other over localhost. The website's own client (hub.ts) drives the
  * hub, as it does over USB. Skipped where there is no C compiler.
  */
-import { execFileSync, spawn, spawnSync, type ChildProcessWithoutNullStreams } from 'node:child_process'
 import { createSocket } from 'node:dgram'
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
-import { tmpdir } from 'node:os'
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { afterEach, beforeAll, describe, expect, it } from 'vitest'
 import { crc32, packMediaImage } from '../flash/mediaImage.ts'
-import { Hub, type HubPort } from './hub.ts'
+import { Hub } from './hub.ts'
+import { air, another, buildSim, hasCompiler, stopBoards, work, type Board } from './simBoards.ts'
 
-const firmware = join(process.cwd(), 'firmware')
-const hasCompiler = spawnSync('cc', ['--version']).status === 0
-const work = mkdtempSync(join(tmpdir(), 'esper-link-sim-'))
-const sim = join(work, 'link_sim')
-
-beforeAll(() => {
-  if (!hasCompiler) return
-  execFileSync('cc', [
-    '-std=gnu11',
-    '-O1',
-    '-Wall',
-    '-Werror',
-    '-Wno-unused-parameter',
-    '-I',
-    join(firmware, 'test/link_sim/include'),
-    '-I',
-    join(firmware, 'main'),
-    join(firmware, 'test/link_sim/link_sim.c'),
-    join(firmware, 'main/link.c'),
-    join(firmware, 'main/link_core.c'),
-    join(firmware, 'main/media_format.c'),
-    '-lpthread',
-    '-o',
-    sim,
-  ])
-})
-
-const mac = (n: number) => `24:6f:28:00:00:${n.toString(16).padStart(2, '0')}`
-
-/** One simulated board: its "serial port" is the process's stdin and stdout. */
-class Board implements HubPort {
-  readonly mac: string
-  lines: string[] = []
-  private process: ChildProcessWithoutNullStreams
-  private listeners = new Set<(line: string) => void>()
-  private pending = ''
-  readonly tap: string
-  readonly index: number
-  readonly base: number
-  readonly options: { rssi?: number; image?: string }
-
-  constructor(index: number, base: number, options: { rssi?: number; image?: string } = {}) {
-    this.index = index
-    this.base = base
-    this.options = options
-    this.mac = mac(index)
-    const nvs = join(work, `nvs-${base}-${index}`)
-    mkdirSync(nvs, { recursive: true })
-    this.tap = join(work, `tap-${base}-${index}.txt`)
-    this.process = this.start(nvs)
-  }
-
-  private start(nvs: string) {
-    const args = ['--mac', this.mac, '--base', String(this.base), '--rssi', String(this.options.rssi ?? -30), '--nvs', nvs, '--tap', this.tap]
-    if (this.options.image) args.push('--image', this.options.image)
-    const child = spawn(sim, args)
-    child.stdout.setEncoding('utf8')
-    child.stdout.on('data', (chunk: string) => {
-      this.pending += chunk
-      const parts = this.pending.split('\n')
-      this.pending = parts.pop() ?? ''
-      for (const line of parts) {
-        this.lines.push(line)
-        this.listeners.forEach((listener) => listener(line))
-      }
-    })
-    return child
-  }
-
-  /** Starts it again, as after a power cut: what it saved in NVS stays. */
-  restart() {
-    this.process.kill()
-    this.process = this.start(join(work, `nvs-${this.base}-${this.index}`))
-  }
-
-  async sendLine(text: string) {
-    this.process.stdin.write(`${text}\n`)
-  }
-
-  async sendBytes(bytes: Uint8Array) {
-    this.process.stdin.write(bytes)
-  }
-
-  onLine(listener: (line: string) => void) {
-    this.listeners.add(listener)
-    return () => this.listeners.delete(listener)
-  }
-
-  /** Resolves with the first line (from now, or already printed if `seen`) matching `pattern`. */
-  waitFor(pattern: RegExp, timeoutMs = 5000, seen = false): Promise<string> {
-    const earlier = seen ? this.lines.find((line) => pattern.test(line)) : undefined
-    if (earlier) return Promise.resolve(earlier)
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        stop()
-        reject(new Error(`${this.mac}: no line like ${pattern} in:\n${this.lines.slice(-30).join('\n')}`))
-      }, timeoutMs)
-      const stop = this.onLine((line) => {
-        if (pattern.test(line)) {
-          clearTimeout(timer)
-          stop()
-          resolve(line)
-        }
-      })
-    })
-  }
-
-  /** Waits for its process to end (it restarts itself after new firmware). */
-  exited(): Promise<void> {
-    return new Promise((resolve) => {
-      if (this.process.exitCode !== null) resolve()
-      else this.process.once('exit', () => resolve())
-    })
-  }
-
-  /** The frames it sent: [to, frame] as hex. */
-  sent(): Array<[string, string]> {
-    try {
-      return readFileSync(this.tap, 'utf8')
-        .trim()
-        .split('\n')
-        .filter(Boolean)
-        .map((line) => line.split(' ') as [string, string])
-    } catch {
-      return []
-    }
-  }
-
-  stop() {
-    this.process.kill()
-  }
-}
-
-let boards: Board[] = []
-let nextBase = 41000 + Math.floor(Math.random() * 2000) * 16
-
-/** A hub and boards on their own set of ports. */
-async function air(...specs: Array<{ rssi?: number; image?: string }>): Promise<Board[]> {
-  const base = (nextBase += 16)
-  const made = specs.map((spec, i) => new Board(i + 1, base, spec))
-  boards.push(...made)
-  await Promise.all(made.map((board) => board.waitFor(/SIM ready/, 5000, true)))
-  return made
-}
+beforeAll(buildSim)
 
 /** Adds `child` to `hub` the way the Boards page does, and waits until both agree. */
 async function link(hub: Hub, child: Board) {
@@ -167,10 +23,7 @@ async function link(hub: Hub, child: Board) {
   await hub.stopAdding()
 }
 
-afterEach(() => {
-  boards.forEach((board) => board.stop())
-  boards = []
-})
+afterEach(stopBoards)
 
 function picture(length: number) {
   return packMediaImage('jpeg', Uint8Array.from({ length }, (_, i) => (i * 31 + (i >> 7)) & 0xff), { width: 170, height: 320 })
@@ -321,9 +174,7 @@ describe.skipIf(!hasCompiler)('the radio link, hub and children together', () =>
     await hub.forget(child!.mac)
     await left
     // Now it can join another hub (switched on only now, so it wasn't added to the first).
-    const other = new Board(3, hubBoard!.base)
-    boards.push(other)
-    await other.waitFor(/SIM ready/, 5000, true)
+    const other = await another(3, hubBoard!)
     const otherHub = new Hub(other)
     const joined = child!.waitFor(/linked to ESPER-0003/)
     await otherHub.startAdding()

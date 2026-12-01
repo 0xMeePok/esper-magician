@@ -21,8 +21,10 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "link_core.h"
+#include "link_radio.h"
 #include "media.h"
 #include "media_format.h"
+#include "near.h"
 #include "network.h" // the player's version
 #include "nvs.h"
 #include "psa/crypto.h"
@@ -35,10 +37,10 @@ static const char *TAG = "link";
 #define MAX_CHILDREN 12
 #define ADD_MS 60000        // how long the hub looks for boards to add
 #define OFFER_EVERY_MS 250  // how often it says so meanwhile
-// A board joins only a hub it hears at least this strongly: the two boards
-// held side by side, a few centimetres apart. The hub allows a little less,
-// since the two radios don't hear each other quite the same.
-#define NEAR_RSSI (-45)
+// A board joins only a hub it hears at least this strongly (LINK_NEAR_RSSI).
+// The hub allows a little less, since the two radios don't hear each other
+// quite the same.
+#define NEAR_RSSI LINK_NEAR_RSSI
 #define HUB_NEAR_RSSI (NEAR_RSSI - 10)
 #define TICK_MS 100
 #define STALL_US (15 * 1000 * 1000) // a child gives up on a transfer that stops this long
@@ -75,7 +77,6 @@ typedef struct {
 
 static bool s_started;
 static uint8_t s_mac[LINK_MAC_LEN];
-static char s_name[LINK_NAME_LEN];
 static size_t s_frame_max = ESP_NOW_MAX_DATA_LEN; // until ESP-NOW says it does v2
 
 static SemaphoreHandle_t s_lock; // everything below that both tasks touch
@@ -120,15 +121,10 @@ static bool s_restart; // new firmware is in: start it once the hub has the answ
 
 // ---- On the hub ----
 
-typedef struct {
-    psa_key_id_t id;
-    uint8_t pub[LINK_PUB_LEN];
-} keypair_t;
-
 static struct {
     bool active;
     int64_t until_us, offered_us;
-    keypair_t keys;
+    link_keypair_t keys;
 } s_add;
 
 // The transfer the website is sending through this hub.
@@ -230,9 +226,50 @@ static esp_err_t send_frame(const uint8_t to[LINK_MAC_LEN], const uint8_t *key, 
     return err;
 }
 
+esp_err_t link_radio_send(const uint8_t to[LINK_MAC_LEN], const uint8_t *key, uint8_t type, uint32_t seq,
+                          uint32_t nonce, const void *payload, size_t len)
+{
+    return send_frame(to, key, type, seq, nonce, payload, len);
+}
+
+esp_err_t link_radio_send_raw(const uint8_t to[LINK_MAC_LEN], const uint8_t *frame, size_t len)
+{
+    if (len > s_frame_max) {
+        return ESP_ERR_INVALID_SIZE;
+    }
+    xSemaphoreTake(s_tx_lock, portMAX_DELAY);
+    xSemaphoreTake(s_sent, 0);
+    esp_err_t err = esp_now_send(to, frame, len);
+    if (err == ESP_OK) {
+        xSemaphoreTake(s_sent, pdMS_TO_TICKS(50));
+    }
+    xSemaphoreGive(s_tx_lock);
+    return err;
+}
+
+void link_radio_peer(const uint8_t mac[LINK_MAC_LEN])
+{
+    add_peer(mac);
+}
+
+const uint8_t *link_radio_mac(void)
+{
+    return s_mac;
+}
+
+uint32_t link_radio_nonce(void)
+{
+    return s_nonce;
+}
+
+size_t link_radio_frame_max(void)
+{
+    return s_frame_max;
+}
+
 // ---- Keys ----
 
-static bool keypair_new(keypair_t *k)
+bool link_keypair_new(link_keypair_t *k)
 {
     psa_key_attributes_t attr = PSA_KEY_ATTRIBUTES_INIT;
     psa_set_key_type(&attr, PSA_KEY_TYPE_ECC_KEY_PAIR(PSA_ECC_FAMILY_MONTGOMERY));
@@ -252,14 +289,14 @@ static bool keypair_new(keypair_t *k)
     return true;
 }
 
-static bool keypair_secret(const keypair_t *k, const uint8_t peer[LINK_PUB_LEN], uint8_t secret[32])
+bool link_keypair_secret(const link_keypair_t *k, const uint8_t peer[LINK_PUB_LEN], uint8_t secret[32])
 {
     size_t len = 0;
     return psa_raw_key_agreement(PSA_ALG_ECDH, k->id, peer, LINK_PUB_LEN, secret, 32, &len) == PSA_SUCCESS &&
            len == 32;
 }
 
-static void keypair_drop(keypair_t *k)
+void link_keypair_drop(link_keypair_t *k)
 {
     if (k->id) {
         psa_destroy_key(k->id);
@@ -365,8 +402,7 @@ static void say_mac(const char *event, const uint8_t mac[LINK_MAC_LEN], const ch
 #define RED 0xF800
 #define AMBER 0xFD20
 
-// Fills the screen with a colour for a moment, then puts back what it shows.
-static void flash_screen(uint16_t colour)
+void link_radio_flash(uint16_t colour)
 {
     if (s_in.active) {
         return; // the transfer holds the screen
@@ -601,19 +637,19 @@ static void child_offer(const rx_t *rx, const link_frame_t *f)
     if (s_joining.active && memcmp(s_joining.hub, rx->mac, LINK_MAC_LEN) == 0 && now - s_joining.at_us < 1000000) {
         return; // answered it a moment ago
     }
-    keypair_t k;
+    link_keypair_t k;
     uint8_t secret[32];
-    if (!keypair_new(&k)) {
+    if (!link_keypair_new(&k)) {
         ESP_LOGW(TAG, "can't make a key to link");
         return;
     }
-    bool ok = keypair_secret(&k, f->payload, secret);
+    bool ok = link_keypair_secret(&k, f->payload, secret);
     if (ok) {
         link_derive_key(secret, rx->mac, s_mac, f->payload, k.pub, s_joining.key);
     }
     uint8_t p[LINK_PUB_LEN + 2 * LINK_WORD_LEN + 4];
     memcpy(p, k.pub, LINK_PUB_LEN);
-    keypair_drop(&k);
+    link_keypair_drop(&k);
     memset(secret, 0, sizeof(secret));
     if (!ok) {
         return;
@@ -655,7 +691,7 @@ static void child_bound(const rx_t *rx, const link_frame_t *f)
     memset(&s_joining, 0, sizeof(s_joining));
     ESP_LOGI(TAG, "linked to %s: it can send to this screen now", s_hub.name);
     say_me();
-    flash_screen(GREEN);
+    link_radio_flash(GREEN);
 }
 
 static void child_from_hub(const rx_t *rx, const link_frame_t *f)
@@ -717,7 +753,7 @@ static void child_from_hub(const rx_t *rx, const link_frame_t *f)
     case LINK_UNBIND:
         ack(f->seq, LINK_ACK_OK, 0);
         forget_hub();
-        flash_screen(RED);
+        link_radio_flash(RED);
         return;
     default:
         return;
@@ -738,7 +774,7 @@ static void hub_accept(const rx_t *rx, const link_frame_t *f)
         return;
     }
     uint8_t secret[32], key[LINK_KEY_LEN];
-    if (!keypair_secret(&s_add.keys, f->payload, secret)) {
+    if (!link_keypair_secret(&s_add.keys, f->payload, secret)) {
         return;
     }
     link_derive_key(secret, s_mac, rx->mac, s_add.keys.pub, f->payload, key);
@@ -777,7 +813,7 @@ static void hub_accept(const rx_t *rx, const link_frame_t *f)
     xSemaphoreGive(s_lock);
     add_peer(rx->mac);
     uint8_t p[LINK_NAME_LEN];
-    link_put_text(p, LINK_NAME_LEN, s_name);
+    link_put_text(p, LINK_NAME_LEN, near_name());
     send_frame(rx->mac, key, LINK_BOUND, 1, f->nonce, p, sizeof(p));
     char rest[80];
     snprintf(rest, sizeof(rest), "%s %s %s", s_children[i].board, s->version, name);
@@ -948,7 +984,7 @@ static void stop_adding(void)
 {
     if (s_add.active) {
         s_add.active = false;
-        keypair_drop(&s_add.keys);
+        link_keypair_drop(&s_add.keys);
         ESP_LOGI(TAG, "stopped adding boards");
     }
     ESP_LOGI(TAG, "@adding 0");
@@ -956,6 +992,7 @@ static void stop_adding(void)
 
 static void tick(void)
 {
+    near_tick();
     int64_t now = esp_timer_get_time();
     if (s_add.active) {
         if (now >= s_add.until_us) {
@@ -964,7 +1001,7 @@ static void tick(void)
             s_add.offered_us = now;
             uint8_t p[LINK_PUB_LEN + LINK_NAME_LEN];
             memcpy(p, s_add.keys.pub, LINK_PUB_LEN);
-            link_put_text(p + LINK_PUB_LEN, LINK_NAME_LEN, s_name);
+            link_put_text(p + LINK_PUB_LEN, LINK_NAME_LEN, near_name());
             send_frame(BROADCAST, NULL, LINK_OFFER, 0, 0, p, sizeof(p));
         }
     }
@@ -1012,6 +1049,12 @@ static void task(void *arg)
                 case LINK_TIME_ASK:
                 case LINK_NOTE:
                     hub_from_child(rx, &f);
+                    break;
+                case LINK_PAIR:
+                case LINK_PAIR_ACCEPT:
+                case LINK_PAIR_DONE:
+                case LINK_PRESENCE:
+                    near_frame(rx->mac, rx->rssi, rx->data, rx->len, &f);
                     break;
                 default:
                     child_from_hub(rx, &f);
@@ -1077,7 +1120,7 @@ static void start_adding(void)
         ESP_LOGI(TAG, "@fail - child");
         return;
     }
-    if (!s_add.active && !keypair_new(&s_add.keys)) {
+    if (!s_add.active && !link_keypair_new(&s_add.keys)) {
         ESP_LOGI(TAG, "@fail - failed");
         return;
     }
@@ -1448,7 +1491,7 @@ esp_err_t link_start(void)
     load();
     ESP_RETURN_ON_ERROR(radio_start(), TAG, "radio");
     s_nonce = esp_random();
-    link_default_name(s_mac, s_name);
+    near_start(); // this board's name and the boards it's paired with
     for (int i = 0; i < s_child_count; i++) {
         add_peer(s_children[i].mac);
     }
@@ -1460,11 +1503,11 @@ esp_err_t link_start(void)
     char mac[18];
     link_mac_text(s_mac, mac);
     if (s_has_hub) {
-        ESP_LOGI(TAG, "%s (%s): linked to %s", s_name, mac, s_hub.name);
+        ESP_LOGI(TAG, "%s (%s): linked to %s", near_name(), mac, s_hub.name);
     } else if (s_child_count) {
-        ESP_LOGI(TAG, "%s (%s): hub for %d board%s", s_name, mac, s_child_count, s_child_count == 1 ? "" : "s");
+        ESP_LOGI(TAG, "%s (%s): hub for %d board%s", near_name(), mac, s_child_count, s_child_count == 1 ? "" : "s");
     } else {
-        ESP_LOGI(TAG, "%s (%s): not linked", s_name, mac);
+        ESP_LOGI(TAG, "%s (%s): not linked", near_name(), mac);
     }
     ESP_LOGI(TAG, "radio on channel %d, frames up to %u bytes", CHANNEL, (unsigned)s_frame_max);
     return ESP_OK;

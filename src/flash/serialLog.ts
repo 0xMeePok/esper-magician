@@ -48,7 +48,7 @@ function lastIndex(lines: string[], pattern: RegExp): number {
 }
 
 // The screen's report on the picture it stored (main.c and media.c), or on why there isn't one.
-const STORED = /(JPEG|GIF|Text design|Shot counter|Clock), (\d+) bytes, CRC 0x([0-9a-f]{8}) OK/
+const STORED = /(JPEG|GIF|Text design|Shot counter|Clock|Proximity), (\d+) bytes, CRC 0x([0-9a-f]{8}) OK/
 const NO_PICTURE =
   /picture is damaged|picture header is damaged|stored picture not usable|no picture yet|picture is for a|picture not saved/
 

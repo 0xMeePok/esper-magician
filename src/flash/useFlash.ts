@@ -592,6 +592,10 @@ export function useFlash({ screen, budget, source, identity }: Options) {
       const port = hubPort()
       return port ? new Hub(port) : null
     },
+    /** The board's lines and commands on the USB link if it's open already; null if it isn't. */
+    port: hubPort,
+    /** The same, opening the USB link first if need be (so: from a click). */
+    connectPort: async () => ((await ensureLink()) ? hubPort() : null),
     startScreenPage,
     dismiss,
     submitWifi,

@@ -10,7 +10,7 @@ endif()
 
 # Several screens run from one (ESPER_LINK): the radio link between boards.
 if(CONFIG_ESPER_LINK)
-    list(APPEND srcs "link.c" "link_core.c")
+    list(APPEND srcs "link.c" "link_core.c" "near.c" "near_core.c" "near_screen.c")
 endif()
 
 idf_component_register(

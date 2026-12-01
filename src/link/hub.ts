@@ -30,6 +30,47 @@ const MAX_AGAIN = 5
 
 export type HubList = { me: HubMe; children: LinkedBoard[] }
 
+/**
+ * Sends a command to the board and waits for the first answer `pick` takes (anything but
+ * undefined), reading its lines with `parse`. Listens before sending, so a quick answer isn't
+ * missed. A board whose radio didn't start says so ("@off"), and one that says nothing in time
+ * fails with "no-answer".
+ */
+export function askBoard<E extends { type: string }, T>(
+  port: HubPort,
+  parse: (line: string) => E | null,
+  send: () => Promise<void>,
+  pick: (event: E) => T | undefined,
+  timeoutMs: number,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let finished = false
+    const finish = (action: () => void) => {
+      if (finished) return
+      finished = true
+      clearTimeout(timer)
+      stop()
+      action()
+    }
+    const stop = port.onLine((line) => {
+      const event = parse(line)
+      if (!event) return
+      if (event.type === 'off') {
+        finish(() => reject(new HubError('radio-off')))
+        return
+      }
+      try {
+        const answer = pick(event)
+        if (answer !== undefined) finish(() => resolve(answer))
+      } catch (error) {
+        finish(() => reject(error))
+      }
+    })
+    const timer = setTimeout(() => finish(() => reject(new HubError('no-answer'))), timeoutMs)
+    send().catch((error: unknown) => finish(() => reject(error)))
+  })
+}
+
 const hex = (value: number) => (value >>> 0).toString(16).padStart(8, '0')
 
 export class Hub {
@@ -50,35 +91,8 @@ export class Hub {
     })
   }
 
-  /**
-   * Sends a command and waits for the first event `pick` turns into an answer (anything but
-   * undefined). Listens before sending, so a quick answer isn't missed.
-   */
   private ask<T>(send: () => Promise<void>, pick: (event: HubEvent) => T | undefined, timeoutMs: number): Promise<T> {
-    return new Promise<T>((resolve, reject) => {
-      let finished = false
-      const finish = (action: () => void) => {
-        if (finished) return
-        finished = true
-        clearTimeout(timer)
-        stop()
-        action()
-      }
-      const stop = this.events((event) => {
-        if (event.type === 'off') {
-          finish(() => reject(new HubError('radio-off')))
-          return
-        }
-        try {
-          const answer = pick(event)
-          if (answer !== undefined) finish(() => resolve(answer))
-        } catch (error) {
-          finish(() => reject(error))
-        }
-      })
-      const timer = setTimeout(() => finish(() => reject(new HubError('no-answer'))), timeoutMs * this.scale)
-      send().catch((error: unknown) => finish(() => reject(error)))
-    })
+    return askBoard(this.port, parseHubLine, send, pick, timeoutMs * this.scale)
   }
 
   /**
