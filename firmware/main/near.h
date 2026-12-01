@@ -15,10 +15,11 @@
 //   near forget MAC         -> @near-ok MAC
 //   near calibrate MAC      the two boards are 1 m apart now -> @near-ok MAC | @near-fail MAC unseen
 //
-//   ZONE: here, close, room, far, away or unseen. CM: the distance (- when not
-//   heard). MINE: dBm this board hears it at, smoothed. THEIRS: what it says it
-//   hears this board at. SEEN: seconds since it was last heard. REF: dBm at 1 m
-//   once calibrated. PAIRING: 1 while looking for a board to pair with.
+//   ZONE: here, close, room, far10 (10-20 m), far20, far30, far40 (40 m or
+//   more), away or unseen. CM: the distance (- when not heard). MINE: dBm this
+//   board hears it at, smoothed. THEIRS: what it says it hears this board at.
+//   SEEN: seconds since it was last heard. REF: dBm at 1 m once calibrated.
+//   PAIRING: 1 while looking for a board to pair with.
 #pragma once
 
 #include <stddef.h>

@@ -6,7 +6,7 @@ import { busy as flashBusy, useFlash } from '../../flash/useFlash.ts'
 import { mediaBudget } from '../../flashLayout.ts'
 import { HubError } from '../../link/hub.ts'
 import { NearBoard, type NearList, type PairedBoard } from '../../near/nearBoard.ts'
-import { NEAR_H, NEAR_MAX, NEAR_W, PALETTE_RGB, nearImageData, packNear, type NearView } from '../../near/nearCore.ts'
+import { NEAR_H, NEAR_MAX, NEAR_W, PALETTE_RGB, isHeard, nearImageData, nearMetres, packNear, type NearView } from '../../near/nearCore.ts'
 import { SCREEN, SCREEN_ID } from '../../screens.ts'
 import FlashPanel from '../FlashPanel.tsx'
 import Footer from '../Footer.tsx'
@@ -30,6 +30,7 @@ const SAMPLE: NearView = {
     { name: 'Bar left', zone: 'here', cm: 25 },
     { name: 'Door', zone: 'close', cm: 160 },
     { name: 'Sam', zone: 'room', cm: 640 },
+    { name: 'Patio', zone: 'far20', cm: 2500 },
     { name: 'Kitchen', zone: 'away', cm: 0 },
   ],
 }
@@ -42,21 +43,46 @@ function viewOf(list: NearList): NearView {
   }
 }
 
-function distance(cm: number): string {
-  return cm < 100 ? `${cm} cm` : `${(cm / 100).toFixed(1)} m`
+/** How near a board on the screen is, in a few words, for the preview's description. */
+function inWords(item: NearView['items'][number]): string {
+  switch (item.zone) {
+    case 'here':
+      return 'right here'
+    case 'close':
+    case 'room':
+      return `about ${nearMetres(item.cm)} m`
+    case 'far10':
+      return '10 to 20 m'
+    case 'far20':
+      return '20 to 30 m'
+    case 'far30':
+      return '30 to 40 m'
+    case 'far40':
+      return '40 m or more'
+    case 'away':
+      return 'away'
+    default:
+      return 'not heard yet'
+  }
 }
 
-/** How near, in words, for the list on the page. */
+/** How near, in words, for the list on the page: whole metres, as the screen shows. */
 function whereIs(board: PairedBoard): string {
   switch (board.zone) {
     case 'here':
       return 'Right here'
     case 'close':
-      return `Close by: about ${distance(board.cm ?? 0)}`
+      return `Close by: about ${nearMetres(board.cm ?? 0)} m`
     case 'room':
-      return `In the room: about ${distance(board.cm ?? 0)}`
-    case 'far':
-      return 'Far off: 10 m or more'
+      return `In the room: about ${nearMetres(board.cm ?? 0)} m`
+    case 'far10':
+      return '10 to 20 m away'
+    case 'far20':
+      return '20 to 30 m away'
+    case 'far30':
+      return '30 to 40 m away'
+    case 'far40':
+      return '40 m or more away'
     case 'away':
       return board.seen === null ? 'Away' : `Away: not heard for ${board.seen} s`
     default:
@@ -237,7 +263,7 @@ export default function NearPage() {
                 role="img"
                 aria-label={
                   view.items.length
-                    ? `The proximity screen: ${view.items.map((item) => `${item.name}, ${item.zone}`).join('; ')}`
+                    ? `The proximity screen: ${view.items.map((item) => `${item.name}, ${inWords(item)}`).join('; ')}`
                     : 'The proximity screen, with no boards paired yet'
                 }
               />
@@ -371,7 +397,8 @@ export default function NearPage() {
                 <strong>In the room</strong>: 3 to 10 m
               </li>
               <li>
-                <strong>Far off</strong>: heard, but 10 m or more (up to about 20–50 m indoors)
+                <strong>10 to 20 m</strong>, <strong>20 to 30 m</strong>, <strong>30 to 40 m</strong> and <strong>40 m or more</strong>: heard,
+                further off (indoors, often 20–50 m at most)
               </li>
               <li>
                 <strong>Away</strong>: not heard for 10 seconds
@@ -379,7 +406,8 @@ export default function NearPage() {
             </ul>
             <p className="helper">
               Distances come from signal strength, so walls, people and how a board faces move them about. They’re a guide, not a tape
-              measure. Calibrating a pair at 1 m makes them closer to right.
+              measure: up to 10 m they’re in whole metres, and past that only the band. The far bands are only a few dB apart, so a board
+              can jump between them. Calibrating a pair at 1 m makes them closer to right.
             </p>
           </section>
         </div>
@@ -471,7 +499,7 @@ function PairedRow({
   const [step, setStep] = useState<'idle' | 'calibrate' | 'forget' | 'working'>('idle')
   const [error, setError] = useState<string | null>(null)
   const [note, setNote] = useState<string | null>(null)
-  const heard = board.zone === 'here' || board.zone === 'close' || board.zone === 'room' || board.zone === 'far'
+  const heard = isHeard(board.zone)
 
   async function run(action: (board: NearBoard) => Promise<void>, done: string | null) {
     const client = near()

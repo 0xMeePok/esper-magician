@@ -19,11 +19,12 @@ static const uint16_t PALETTE[NEAR_MAX] = {
 
 // ---- Distance ----
 
-// 100 x 10^(d / 25) cm for d = -20 .. 40 dB weaker than at 1 m.
-static const uint16_t DISTANCE_CM[61] = {
-    16,  17,  19,  21,  23,  25,  28,  30,  33,  36,  40,  44,  48,   52,   58,   63,   69,   76,   83,   91,   100,
-    110, 120, 132, 145, 158, 174, 191, 209, 229, 251, 275, 302, 331,  363,  398,  437,  479,  525,  575,  631,  692,
-    759, 832, 912, 1000, 1096, 1202, 1318, 1445, 1585, 1738, 1905, 2089, 2291, 2512, 2754, 3020, 3311, 3631, 3981,
+// 100 x 10^(d / 25) cm for d = -20 .. 50 dB weaker than at 1 m.
+static const uint16_t DISTANCE_CM[71] = {
+    16,   17,   19,   21,   23,   25,   28,   30,   33,   36,   40,   44,   48,   52,   58,   63,   69,   76,
+    83,   91,   100,  110,  120,  132,  145,  158,  174,  191,  209,  229,  251,  275,  302,  331,  363,  398,
+    437,  479,  525,  575,  631,  692,  759,  832,  912,  1000, 1096, 1202, 1318, 1445, 1585, 1738, 1905, 2089,
+    2291, 2512, 2754, 3020, 3311, 3631, 3981, 4365, 4786, 5248, 5754, 6310, 6918, 7586, 8318, 9120, 10000,
 };
 
 int near_distance_cm(int ref, int rssi)
@@ -32,24 +33,31 @@ int near_distance_cm(int ref, int rssi)
     if (d < -20) {
         d = -20;
     }
-    if (d > 40) {
-        d = 40;
+    if (d > 50) {
+        d = 50;
     }
     return DISTANCE_CM[d + 20];
 }
 
-// Where the zones meet: HERE | CLOSE, CLOSE | ROOM, ROOM | FAR.
-static const int EDGE[3] = {50, 300, 1000};
+// Where the zones meet, nearest first: HERE | CLOSE, CLOSE | ROOM, ROOM | 10,
+// 10 | 20, 20 | 30, 30 | 40.
+#define EDGES 6
+static const int EDGE[EDGES] = {50, 300, 1000, 2000, 3000, 4000};
 
 static near_zone_t zone_of(int cm)
 {
-    return cm < EDGE[0] ? NEAR_HERE : cm < EDGE[1] ? NEAR_CLOSE : cm < EDGE[2] ? NEAR_ROOM : NEAR_FAR;
+    for (int k = 0; k < EDGES; k++) {
+        if (cm < EDGE[k]) {
+            return (near_zone_t)(NEAR_HERE - k);
+        }
+    }
+    return NEAR_40;
 }
 
 near_zone_t near_zone_for(int cm, near_zone_t current)
 {
     near_zone_t raw = zone_of(cm);
-    if (current < NEAR_FAR || raw == current) {
+    if (current < NEAR_HEARD || raw == current) {
         return raw; // the first reading since it was away, or no change
     }
     if (raw < current) {
@@ -143,6 +151,7 @@ static const uint8_t LETTER_FONT[26][7] = {
 static const uint8_t DASH[7] = {0x00, 0x00, 0x00, 0x1F, 0x00, 0x00, 0x00};
 static const uint8_t DOT[7] = {0x00, 0x00, 0x00, 0x00, 0x00, 0x0C, 0x0C};
 static const uint8_t PLUS[7] = {0x00, 0x04, 0x04, 0x1F, 0x04, 0x04, 0x00};
+static const uint8_t TILDE[7] = {0x00, 0x00, 0x08, 0x15, 0x02, 0x00, 0x00};
 
 static const uint8_t *glyph(char c)
 {
@@ -152,7 +161,7 @@ static const uint8_t *glyph(char c)
     if (c >= 'A' && c <= 'Z') {
         return LETTER_FONT[c - 'A'];
     }
-    return c == '-' ? DASH : c == '.' ? DOT : c == '+' ? PLUS : NULL;
+    return c == '-' ? DASH : c == '.' ? DOT : c == '+' ? PLUS : c == '~' ? TILDE : NULL;
 }
 
 // Up to `max` characters of `in` the font can draw, in capitals. Other bytes
@@ -181,23 +190,38 @@ void near_label(const near_item_t *item, char out[8])
     case NEAR_AWAY:
         strcpy(out, "AWAY");
         return;
-    case NEAR_FAR:
-        strcpy(out, "FAR");
+    case NEAR_40:
+        strcpy(out, "40M+");
+        return;
+    case NEAR_30:
+        strcpy(out, "30-40");
+        return;
+    case NEAR_20:
+        strcpy(out, "20-30");
+        return;
+    case NEAR_10:
+        strcpy(out, "10-20");
         return;
     case NEAR_HERE:
         strcpy(out, "HERE");
         return;
     default: {
-        // Metres to one decimal place: "1.5M".
-        int dm = (item->cm + 5) / 10;
-        if (dm > 99) {
-            dm = 99;
+        // About how many whole metres: "~2M". It's a guide, so no decimals.
+        int m = (item->cm + 50) / 100;
+        if (m < 1) {
+            m = 1;
         }
-        out[0] = (char)('0' + dm / 10);
-        out[1] = '.';
-        out[2] = (char)('0' + dm % 10);
-        out[3] = 'M';
-        out[4] = '\0';
+        if (m > 10) {
+            m = 10;
+        }
+        int n = 0;
+        out[n++] = '~';
+        if (m >= 10) {
+            out[n++] = (char)('0' + m / 10);
+        }
+        out[n++] = (char)('0' + m % 10);
+        out[n++] = 'M';
+        out[n] = '\0';
         return;
     }
     }
@@ -217,11 +241,13 @@ void near_label(const near_item_t *item, char out[8])
 #define LIST_TOP 228
 #define ROW_H 15
 #define NAME_X 15
-#define NAME_CHARS 8 // and the label after it is never more than 4
-#define LABEL_RIGHT 168 // a clear gap after an 8-letter name
+#define NAME_CHARS 7 // and the label after it is never more than 5
+#define LABEL_RIGHT 168 // a clear gap after a 7-letter name
 
-static const int RINGS[3] = {26, 52, 78}; // HERE | CLOSE | ROOM, as on the list
-#define FAR_R 84
+// Where each zone ends on the radar: 50 cm, 3 m, 10 m, 20 m, 30 m and 40 m.
+static const int RINGS[EDGES] = {16, 36, 54, 64, 72, 80};
+#define FAR_R 85 // past the last ring: 40 m or more
+#define NEAREST_R 10 // clear of this board's own dot
 
 // Where the paired boards sit round the radar: from the top, clockwise.
 static const int COS[NEAR_MAX] = {0, 707, 1000, 707, 0, -707, -1000, -707};
@@ -232,25 +258,22 @@ static int clamp(int v, int lo, int hi)
     return v < lo ? lo : v > hi ? hi : v;
 }
 
-// How far from the centre a board's dot sits, by its zone and distance.
+// How far from the centre a board's dot sits: between its zone's rings, as far
+// across as its distance is across the zone.
 static int radius_for(const near_item_t *item)
 {
-    int cm = item->cm;
-    switch (item->zone) {
-    case NEAR_HERE:
-        return clamp(RINGS[0] * cm / 50, 8, RINGS[0]);
-    case NEAR_CLOSE:
-        return clamp(RINGS[0] + (RINGS[1] - RINGS[0]) * (cm - 50) / 250, RINGS[0], RINGS[1]);
-    case NEAR_ROOM:
-        return clamp(RINGS[1] + (RINGS[2] - RINGS[1]) * (cm - 300) / 700, RINGS[1], RINGS[2]);
-    default:
-        return FAR_R;
+    if (item->zone <= NEAR_40) {
+        return FAR_R; // 40 m or more (a board that isn't heard isn't drawn)
     }
+    int k = NEAR_HERE - item->zone; // the zone's outer edge and ring
+    int inner_cm = k ? EDGE[k - 1] : 0, outer_cm = EDGE[k];
+    int inner_r = k ? RINGS[k - 1] : NEAREST_R, outer_r = RINGS[k];
+    return clamp(inner_r + (outer_r - inner_r) * (item->cm - inner_cm) / (outer_cm - inner_cm), inner_r, outer_r);
 }
 
 static uint16_t label_colour(uint8_t zone)
 {
-    return zone >= NEAR_ROOM ? WHITE : zone == NEAR_FAR ? DIM : FAINT;
+    return zone >= NEAR_ROOM ? WHITE : zone >= NEAR_HEARD ? DIM : FAINT;
 }
 
 // Draws the part of `text` (starting at x0, letters `top`..`top`+TEXT_H) that falls on row y.
@@ -302,7 +325,7 @@ void near_render(const near_view_t *v, int y0, int rows, uint16_t *out)
     bool shown[NEAR_MAX];
     for (int i = 0; i < count; i++) {
         const near_item_t *item = &v->items[i];
-        shown[i] = item->zone >= NEAR_FAR;
+        shown[i] = item->zone >= NEAR_HEARD;
         int r = radius_for(item);
         dx[i] = CX + r * COS[i] / 1000;
         dy[i] = CY + r * SIN[i] / 1000;
@@ -344,7 +367,7 @@ void near_render(const near_view_t *v, int y0, int rows, uint16_t *out)
             for (int x = 0; x < NEAR_W; x++) {
                 int rx = x - CX;
                 int d2 = rx * rx + ry * ry;
-                for (int k = 0; k < 3; k++) {
+                for (int k = 0; k < EDGES; k++) {
                     if (d2 >= (RINGS[k] - 1) * (RINGS[k] - 1) && d2 < RINGS[k] * RINGS[k]) {
                         row[x] = RING;
                     }
@@ -378,7 +401,7 @@ void near_render(const near_view_t *v, int y0, int rows, uint16_t *out)
                 }
             }
             uint8_t zone = v->items[i].zone;
-            draw_text(names[i], NAME_X, top, zone >= NEAR_FAR ? WHITE : FAINT, y, row);
+            draw_text(names[i], NAME_X, top, zone >= NEAR_HEARD ? WHITE : FAINT, y, row);
             draw_text(labels[i], LABEL_RIGHT - text_width(labels[i]), top, label_colour(zone), y, row);
         }
         if (more[0]) {

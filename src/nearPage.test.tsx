@@ -28,6 +28,7 @@ class FakeNear {
   boards: Paired[] = [
     { mac: BAR, name: 'Bar left', line: 'here 21 -31 -30 0 -' },
     { mac: DOOR, name: 'Door', line: 'away - - - 14 -50' },
+    { mac: '24:6f:28:55:66:77', name: 'Patio', line: 'far20 2512 -85 -84 0 -' },
   ]
   private readonly out: (line: string) => void
 
@@ -172,7 +173,7 @@ describe('Proximity page', () => {
     await mount()
     const link = [...document.querySelectorAll<HTMLAnchorElement>('.site-nav a')].find((item) => item.textContent === 'Proximity')
     expect(link?.getAttribute('aria-current')).toBe('page')
-    expect(preview()).toContain('Bar left, here')
+    expect(preview()).toContain('Bar left, right here')
     expect(document.body.textContent).toContain('An example: connect a board to see its own.')
   })
 
@@ -183,7 +184,8 @@ describe('Proximity page', () => {
     expect(row('Bar left').textContent).toContain('Right here')
     expect(row('Bar left').textContent).toContain('This board hears it at -31 dBm; it hears this one at -30 dBm.')
     expect(row('Door').textContent).toContain('Away: not heard for 14 s')
-    expect(preview()).toBe('The proximity screen: Bar left, here; Door, away')
+    expect(row('Patio').textContent).toContain('20 to 30 m away')
+    expect(preview()).toBe('The proximity screen: Bar left, right here; Door, away; Patio, 20 to 30 m')
     expect(document.querySelector<HTMLInputElement>('.near-name input')?.value).toBe('ESPER-0001')
     // It keeps asking, without filling the serial output with the answers.
     await settle(2200)
@@ -236,13 +238,13 @@ describe('Proximity page', () => {
     await click(button('Calibrate now'))
     expect(board.lines).toContain(`near calibrate ${BAR}`)
     expect(row('Bar left').textContent).toContain('Calibrated: -30 dBm is 1 m.')
-    expect(row('Bar left').textContent).toContain('Close by: about 1.0 m')
+    expect(row('Bar left').textContent).toContain('Close by: about 1 m')
 
     await click(button('Forget', row('Door')))
     expect(board.lines.some((line) => line.startsWith('near forget'))).toBe(false)
     await click(button('Forget it'))
     expect(board.lines).toContain(`near forget ${DOOR}`)
-    expect(document.querySelectorAll('.near-board')).toHaveLength(1)
+    expect(document.querySelectorAll('.near-board')).toHaveLength(2)
   })
 
   it('sends the proximity screen to the board over USB', async () => {

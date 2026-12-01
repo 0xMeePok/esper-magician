@@ -56,9 +56,11 @@ tag for each made with that pair's key, so only they can check it. Each board
 smooths what it hears, averages it with what the other says it hears, and
 turns that into a distance: the pair's 1 m reading (-50 dBm until calibrated
 on the website), ten times further for every 25 dB weaker. That gives right
-here (under 50 cm), close (to 3 m), in the room (to 10 m), far (heard, but
-further) and away (not heard for 10 s). Signal strength moves with walls,
-people and which way a board faces, so it's a guide rather than a measurement.
+here (under 50 cm), close (to 3 m) and in the room (to 10 m), shown in whole
+metres, then only bands: 10-20 m, 20-30 m, 30-40 m and 40 m or more, and away
+(not heard for 10 s). Signal strength moves with walls, people and which way a
+board faces, so it's a guide rather than a measurement; the far bands are only
+a few dB apart, so they're the roughest.
 The proximity screen (media kind 6, `main/near_core.h`) shows the board's
 paired boards on a radar and in a list. The "near ..." commands are in
 `main/near.h`.
