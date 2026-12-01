@@ -14,8 +14,8 @@ export const NEAR_PAYLOAD_BYTES = 8
 export const NEAR_DEFAULT_REF = -50
 export const NEAR_LIST_ROWS = 6
 
-/** Nearest last, as on the board. */
-export const ZONES = ['unseen', 'away', 'far', 'room', 'close', 'here'] as const
+/** Nearest last, as on the board: far10 is 10-20 m, far20 20-30 m, far30 30-40 m, far40 40 m or more. */
+export const ZONES = ['unseen', 'away', 'far40', 'far30', 'far20', 'far10', 'room', 'close', 'here'] as const
 export type Zone = (typeof ZONES)[number]
 
 export type NearItem = { name: string; zone: Zone; cm: number }
@@ -46,25 +46,31 @@ const PALETTE = PALETTE_RGB.map(([r, g, b]) => rgb(r, g, b))
 
 // ---- Distance ----
 
-/** 100 x 10^(d / 25) cm for d = -20 .. 40 dB weaker than at 1 m. */
+/** 100 x 10^(d / 25) cm for d = -20 .. 50 dB weaker than at 1 m. */
 const DISTANCE_CM = [
   16, 17, 19, 21, 23, 25, 28, 30, 33, 36, 40, 44, 48, 52, 58, 63, 69, 76, 83, 91, 100, 110, 120, 132, 145, 158, 174, 191, 209, 229,
   251, 275, 302, 331, 363, 398, 437, 479, 525, 575, 631, 692, 759, 832, 912, 1000, 1096, 1202, 1318, 1445, 1585, 1738, 1905, 2089,
-  2291, 2512, 2754, 3020, 3311, 3631, 3981,
+  2291, 2512, 2754, 3020, 3311, 3631, 3981, 4365, 4786, 5248, 5754, 6310, 6918, 7586, 8318, 9120, 10000,
 ]
 
 export function nearDistanceCm(ref: number, rssi: number): number {
-  const d = Math.max(-20, Math.min(40, ref - rssi))
+  const d = Math.max(-20, Math.min(50, ref - rssi))
   return DISTANCE_CM[d + 20]!
 }
 
-const EDGE = [50, 300, 1000]
+/** Where the zones meet, nearest first: 50 cm, 3 m, 10 m, 20 m, 30 m, 40 m. */
+const EDGE = [50, 300, 1000, 2000, 3000, 4000]
 const zoneIndex = (zone: Zone) => ZONES.indexOf(zone)
 const HERE = zoneIndex('here')
-const FAR = zoneIndex('far')
+/** This zone and nearer ones: heard just now. */
+const HEARD = zoneIndex('far40')
+
+/** Whether a board in this zone is heard just now (not away, not unseen). */
+export const isHeard = (zone: Zone) => zoneIndex(zone) >= HEARD
 
 function zoneOf(cm: number): Zone {
-  return cm < EDGE[0]! ? 'here' : cm < EDGE[1]! ? 'close' : cm < EDGE[2]! ? 'room' : 'far'
+  for (let k = 0; k < EDGE.length; k++) if (cm < EDGE[k]!) return ZONES[HERE - k]!
+  return 'far40'
 }
 
 /** The zone for `cm`, given the zone it was in: an edge has to be passed by 15% to change zone. */
@@ -72,7 +78,7 @@ export function nearZoneFor(cm: number, current: Zone): Zone {
   const raw = zoneOf(cm)
   const now = zoneIndex(current)
   const next = zoneIndex(raw)
-  if (now < FAR || raw === current) return raw
+  if (now < HEARD || raw === current) return raw
   if (next < now) return cm > div(EDGE[HERE - now]! * 115, 100) ? raw : current
   return cm < div(EDGE[HERE - now - 1]! * 85, 100) ? raw : current
 }
@@ -120,11 +126,12 @@ export function parseNear(payload: Uint8Array): boolean {
 const DASH = [0x00, 0x00, 0x00, 0x1f, 0x00, 0x00, 0x00]
 const DOT = [0x00, 0x00, 0x00, 0x00, 0x00, 0x0c, 0x0c]
 const PLUS = [0x00, 0x04, 0x04, 0x1f, 0x04, 0x04, 0x00]
+const TILDE = [0x00, 0x00, 0x08, 0x15, 0x02, 0x00, 0x00]
 
 function glyph(c: string): number[] | null {
   if (c >= '0' && c <= '9') return DIGIT_FONT[c.charCodeAt(0) - 48]!
   if (c >= 'A' && c <= 'Z') return LETTER_FONT[c.charCodeAt(0) - 65]!
-  return c === '-' ? DASH : c === '.' ? DOT : c === '+' ? PLUS : null
+  return c === '-' ? DASH : c === '.' ? DOT : c === '+' ? PLUS : c === '~' ? TILDE : null
 }
 
 /** Up to `max` characters the font can draw, in capitals; anything else is left out. */
@@ -138,21 +145,33 @@ function fit(text: string, max: number): string {
   return out
 }
 
-/** What a board's row says on the right: "HERE", "1.5M", "FAR", "AWAY" or "----". */
+/** About how many whole metres, as the screen says it: 1 to 10. */
+export function nearMetres(cm: number): number {
+  return Math.max(1, Math.min(10, div(cm + 50, 100)))
+}
+
+/**
+ * What a board's row says on the right, five letters at most: "HERE", "~2M", "10-20", "20-30",
+ * "30-40", "40M+", "AWAY" or "----".
+ */
 export function nearLabel(item: Pick<NearItem, 'zone' | 'cm'>): string {
   switch (item.zone) {
     case 'unseen':
       return '----'
     case 'away':
       return 'AWAY'
-    case 'far':
-      return 'FAR'
+    case 'far40':
+      return '40M+'
+    case 'far30':
+      return '30-40'
+    case 'far20':
+      return '20-30'
+    case 'far10':
+      return '10-20'
     case 'here':
       return 'HERE'
-    default: {
-      const dm = Math.min(99, div(item.cm + 5, 10))
-      return `${div(dm, 10)}.${dm % 10}M`
-    }
+    default:
+      return `~${nearMetres(item.cm)}M`
   }
 }
 
@@ -170,32 +189,31 @@ const DOT_R = 5
 const LIST_TOP = 228
 const ROW_H = 15
 const NAME_X = 15
-const NAME_CHARS = 8 // and the label after it is never more than 4
-const LABEL_RIGHT = 168 // a clear gap after an 8-letter name
-const RINGS = [26, 52, 78]
-const FAR_R = 84
+const NAME_CHARS = 7 // and the label after it is never more than 5
+const LABEL_RIGHT = 168 // a clear gap after a 7-letter name
+/** Where each zone ends on the radar: 50 cm, 3 m, 10 m, 20 m, 30 m and 40 m. */
+const RINGS = [16, 36, 54, 64, 72, 80]
+const FAR_R = 85 // past the last ring: 40 m or more
+const NEAREST_R = 10 // clear of this board's own dot
 const COS = [0, 707, 1000, 707, 0, -707, -1000, -707]
 const SIN = [-1000, -707, 0, 707, 1000, 707, 0, -707]
 
 const clamp = (v: number, lo: number, hi: number) => (v < lo ? lo : v > hi ? hi : v)
 
+/** Between its zone's rings, as far across as its distance is across the zone. */
 function radiusFor(item: NearItem): number {
-  const cm = item.cm
-  switch (item.zone) {
-    case 'here':
-      return clamp(div(RINGS[0]! * cm, 50), 8, RINGS[0]!)
-    case 'close':
-      return clamp(RINGS[0]! + div((RINGS[1]! - RINGS[0]!) * (cm - 50), 250), RINGS[0]!, RINGS[1]!)
-    case 'room':
-      return clamp(RINGS[1]! + div((RINGS[2]! - RINGS[1]!) * (cm - 300), 700), RINGS[1]!, RINGS[2]!)
-    default:
-      return FAR_R
-  }
+  if (zoneIndex(item.zone) <= zoneIndex('far40')) return FAR_R
+  const k = HERE - zoneIndex(item.zone)
+  const innerCm = k ? EDGE[k - 1]! : 0
+  const outerCm = EDGE[k]!
+  const innerR = k ? RINGS[k - 1]! : NEAREST_R
+  const outerR = RINGS[k]!
+  return clamp(innerR + div((outerR - innerR) * (item.cm - innerCm), outerCm - innerCm), innerR, outerR)
 }
 
 function labelColour(zone: Zone): number {
   const z = zoneIndex(zone)
-  return z >= zoneIndex('room') ? WHITE : z === FAR ? DIM : FAINT
+  return z >= zoneIndex('room') ? WHITE : z >= HEARD ? DIM : FAINT
 }
 
 function drawText(text: string, x0: number, top: number, colour: number, y: number, row: Uint16Array, offset: number) {
@@ -226,7 +244,7 @@ export function renderNear(view: NearView, y0: number, rows: number, out: Uint16
   const own = fit(view.own, 13)
   const dots = items.map((item, i) => {
     const r = radiusFor(item)
-    return { x: CX + div(r * COS[i]!, 1000), y: CY + div(r * SIN[i]!, 1000), shown: zoneIndex(item.zone) >= FAR }
+    return { x: CX + div(r * COS[i]!, 1000), y: CY + div(r * SIN[i]!, 1000), shown: isHeard(item.zone) }
   })
   const listed = count > NEAR_LIST_ROWS ? NEAR_LIST_ROWS - 1 : count
   const names = items.slice(0, listed).map((item) => fit(item.name, NAME_CHARS))
@@ -271,7 +289,7 @@ export function renderNear(view: NearView, y0: number, rows: number, out: Uint16
       if (y < top || y >= top + TEXT_H) continue
       if (y >= top + 3 && y < top + 11) out.fill(PALETTE[i]!, offset + 3, offset + 10)
       const zone = items[i]!.zone
-      drawText(names[i]!, NAME_X, top, zoneIndex(zone) >= FAR ? WHITE : FAINT, y, out, offset)
+      drawText(names[i]!, NAME_X, top, isHeard(zone) ? WHITE : FAINT, y, out, offset)
       drawText(labels[i]!, LABEL_RIGHT - textWidth(labels[i]!), top, labelColour(zone), y, out, offset)
     }
     if (more) drawText(more, NAME_X, LIST_TOP + listed * ROW_H, DIM, y, out, offset)

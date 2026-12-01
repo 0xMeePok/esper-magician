@@ -72,9 +72,9 @@ describe.skipIf(!hasCompiler)('proximity between paired boards', () => {
     await pair(a!, b!)
     await until(a!, b!, (seen) => seen.zone === 'here')
     await b!.sendLine('rssi -80')
-    // About 10 m or more at -80 dBm: the readings ease there over a few seconds.
-    const fromA = await until(a!, b!, (seen) => seen.zone === 'far', 25000)
-    const fromB = await until(b!, a!, (seen) => seen.zone === 'far', 5000)
+    // About 16 m at -80 dBm (10 to 20 m): the readings ease there over a few seconds.
+    const fromA = await until(a!, b!, (seen) => seen.zone === 'far10', 25000)
+    const fromB = await until(b!, a!, (seen) => seen.zone === 'far10', 5000)
     expect(fromA.cm).toBeGreaterThanOrEqual(1000)
     expect(fromB.cm).toBeGreaterThanOrEqual(1000)
   })

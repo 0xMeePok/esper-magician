@@ -78,7 +78,8 @@ static uint32_t s_beacon_seq;
 static int64_t s_beacon_us;
 static uint8_t s_frame[LINK_FRAME_MAX]; // a presence frame being built (the link task only)
 
-static const char *const ZONE_WORDS[] = {"unseen", "away", "far", "room", "close", "here"};
+// near_zone_t, as the website reads it (src/near/nearCore.ts ZONES).
+static const char *const ZONE_WORDS[] = {"unseen", "away", "far40", "far30", "far20", "far10", "room", "close", "here"};
 
 // ---- Kept in NVS ----
 
@@ -330,7 +331,7 @@ static void beacon(int64_t now)
     for (int i = 0; i < n; i++) {
         uint8_t *e = p + 1 + NEAR_NAME_LEN + i * ENTRY_LEN;
         memcpy(e, s_friends[i].mac, LINK_MAC_LEN);
-        bool heard = s_state[i].q && s_state[i].zone >= NEAR_FAR;
+        bool heard = s_state[i].q && s_state[i].zone >= NEAR_HEARD;
         e[6] = (uint8_t)(int8_t)(heard ? near_dbm(s_state[i].q) : 0);
         e[7] = (uint8_t)s_friends[i].ref;
         e[8] = s_friends[i].ref_ver;
@@ -476,7 +477,7 @@ void near_view(near_view_t *out)
     for (int i = 0; i < s_count; i++) {
         memcpy(out->items[i].name, s_friends[i].name, NEAR_NAME_LEN);
         out->items[i].zone = (uint8_t)s_state[i].zone;
-        out->items[i].cm = (uint16_t)(s_state[i].zone >= NEAR_FAR ? s_state[i].cm : 0);
+        out->items[i].cm = (uint16_t)(s_state[i].zone >= NEAR_HEARD ? s_state[i].cm : 0);
     }
     xSemaphoreGive(s_lock);
 }
@@ -500,7 +501,7 @@ static void report(void)
         const friend_state_t *st = &s_state[i];
         char mac[18], cm[12] = "-", mine[12] = "-", theirs[12] = "-", seen[24] = "-", ref[12] = "-";
         link_mac_text(s_friends[i].mac, mac);
-        bool heard = st->zone >= NEAR_FAR;
+        bool heard = st->zone >= NEAR_HEARD;
         if (heard) {
             snprintf(cm, sizeof(cm), "%d", st->cm);
         }
@@ -610,7 +611,7 @@ void near_serial_line(const char *line)
             const friend_state_t *st = &s_state[i];
             int theirs = now - st->theirs_us <= THEIRS_US ? st->theirs : 0;
             int reading = near_shared(st->q, theirs);
-            if (st->zone >= NEAR_FAR && reading) {
+            if (st->zone >= NEAR_HEARD && reading) {
                 // What they hear each other at now counts as 1 m from here on, on both boards.
                 s_friends[i].ref = (int8_t)reading;
                 s_friends[i].ref_ver++;

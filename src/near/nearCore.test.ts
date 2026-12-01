@@ -48,7 +48,7 @@ const VIEWS: NearView[] = [
       { name: 'Bar left', zone: 'here', cm: 21 },
       { name: 'Door', zone: 'close', cm: 151 },
       { name: 'Sam', zone: 'room', cm: 640 },
-      { name: 'Kitchen', zone: 'far', cm: 2500 },
+      { name: 'Kitchen', zone: 'far20', cm: 2500 },
       { name: 'Café ☕', zone: 'away', cm: 0 },
       { name: 'unseen', zone: 'unseen', cm: 0 },
     ],
@@ -63,9 +63,22 @@ const VIEWS: NearView[] = [
       { name: 'three', zone: 'close', cm: 320 },
       { name: 'four', zone: 'room', cm: 280 },
       { name: 'five', zone: 'room', cm: 1100 },
-      { name: 'six', zone: 'far', cm: 999 },
+      { name: 'six', zone: 'far10', cm: 999 },
       { name: 'seven', zone: 'close', cm: 300 },
       { name: 'eight', zone: 'here', cm: 5 },
+    ],
+  },
+  {
+    // One in each far band, at their edges and in the middle.
+    own: 'Hub',
+    pairing: false,
+    items: [
+      { name: 'ten', zone: 'far10', cm: 1000 },
+      { name: 'fifteen', zone: 'far10', cm: 1500 },
+      { name: 'twenty', zone: 'far20', cm: 2999 },
+      { name: 'thirty', zone: 'far30', cm: 3400 },
+      { name: 'forty', zone: 'far40', cm: 9000 },
+      { name: 'room', zone: 'room', cm: 999 },
     ],
   },
 ]
@@ -98,7 +111,7 @@ describe.skipIf(!hasCompiler)('the preview draws what the screen draws', () => {
         ours.push(String(nearDistanceCm(ref, rssi)))
       }
     }
-    for (const cm of [10, 44, 49, 50, 56, 58, 250, 254, 300, 344, 346, 840, 850, 1000, 1149, 1151, 3000]) {
+    for (const cm of [10, 44, 49, 50, 56, 58, 250, 254, 300, 344, 346, 840, 850, 1000, 1149, 1151, 1690, 1710, 2000, 2299, 2301, 2540, 2560, 3000, 3449, 3451, 3390, 3410, 4000, 4601, 9999]) {
       for (const current of ZONES) {
         asks.push(`zone ${cm} ${zone(current)}`)
         ours.push(String(zone(nearZoneFor(cm, current))))
@@ -116,7 +129,21 @@ describe.skipIf(!hasCompiler)('the preview draws what the screen draws', () => {
       asks.push(`shared ${q} ${theirs}`)
       ours.push(String(nearShared(q, theirs)))
     }
-    for (const [z, cm] of [['here', 20], ['close', 54], ['close', 155], ['room', 995], ['room', 1100], ['far', 3000], ['away', 0], ['unseen', 0]] as const) {
+    for (const [z, cm] of [
+      ['here', 20],
+      ['close', 54],
+      ['close', 149],
+      ['close', 155],
+      ['room', 949],
+      ['room', 995],
+      ['room', 1100],
+      ['far10', 1500],
+      ['far20', 2500],
+      ['far30', 3500],
+      ['far40', 6000],
+      ['away', 0],
+      ['unseen', 0],
+    ] as const) {
       asks.push(`label ${zone(z)} ${cm}`)
       ours.push(nearLabel({ zone: z, cm }))
     }
@@ -130,7 +157,7 @@ describe('proximity', () => {
     expect(nearDistanceCm(-50, -50)).toBe(100)
     expect(nearDistanceCm(-50, -75)).toBe(1000)
     expect(nearDistanceCm(-50, -30)).toBe(16) // as close as it goes
-    expect(nearDistanceCm(-50, -120)).toBe(3981) // as far as it goes
+    expect(nearDistanceCm(-50, -120)).toBe(10000) // as far as it goes
   })
 
   it('settles on a steady reading exactly, and rounds to the nearest dB', () => {
@@ -146,6 +173,19 @@ describe('proximity', () => {
     expect(nearDbm(-791)).toBe(-49)
   })
 
+  it('says whole metres up to 10 m, then only the 10 m band', () => {
+    expect(nearLabel({ zone: 'close', cm: 60 })).toBe('~1M')
+    expect(nearLabel({ zone: 'close', cm: 151 })).toBe('~2M')
+    expect(nearLabel({ zone: 'room', cm: 640 })).toBe('~6M')
+    expect(nearLabel({ zone: 'room', cm: 999 })).toBe('~10M')
+    expect([1500, 2500, 3500, 6000].map((cm) => nearLabel({ zone: nearZoneFor(cm, 'unseen'), cm }))).toEqual([
+      '10-20',
+      '20-30',
+      '30-40',
+      '40M+',
+    ])
+  })
+
   it('needs a reading 15% past an edge to change zone, so it does not flicker', () => {
     expect(nearZoneFor(320, 'close')).toBe('close')
     expect(nearZoneFor(346, 'close')).toBe('room')
@@ -153,6 +193,11 @@ describe('proximity', () => {
     expect(nearZoneFor(254, 'room')).toBe('close')
     // Coming back from away, it goes straight to where it is.
     expect(nearZoneFor(320, 'away')).toBe('room')
+    // And between the far bands too.
+    expect(nearZoneFor(2200, 'far10')).toBe('far10')
+    expect(nearZoneFor(2400, 'far10')).toBe('far20')
+    expect(nearZoneFor(3800, 'far40')).toBe('far40')
+    expect(nearZoneFor(3300, 'far40')).toBe('far30')
   })
 
   it('packs the proximity screen for the media partition', () => {

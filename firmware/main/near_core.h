@@ -8,8 +8,10 @@
 // here" frames, smooths what it hears, and the two share their readings so
 // both show the same. A reading of `ref` dBm counts as 1 m (-50 until the pair
 // is calibrated), and each 25 dB weaker is ten times further (indoors, walls
-// and people soak up more than open air would). That only means something up
-// to about 10 m; past that it's just "far".
+// and people soak up more than open air would). Up to 10 m it gives a rough
+// distance in whole metres; past that, only a 10 m band: 10-20, 20-30, 30-40
+// or 40 m and more. Those far bands are a few dB apart, about as much as a
+// reading moves anyway, so they're the roughest of all.
 //
 // The proximity screen's payload in the media partition (kind 6, media_format.h):
 //   0x00  char     magic[4]  "NEAR"
@@ -34,11 +36,17 @@
 typedef enum {
     NEAR_UNSEEN = 0, // not heard since this board started
     NEAR_AWAY,       // not heard for NEAR_AWAY_MS
-    NEAR_FAR,        // heard, 10 m or more
+    NEAR_40,         // heard, 40 m or more
+    NEAR_30,         // 30 to 40 m
+    NEAR_20,         // 20 to 30 m
+    NEAR_10,         // 10 to 20 m
     NEAR_ROOM,       // 3 to 10 m
     NEAR_CLOSE,      // 50 cm to 3 m
     NEAR_HERE,       // under 50 cm
 } near_zone_t;
+
+// This zone and nearer ones: heard just now.
+#define NEAR_HEARD NEAR_40
 
 // How far a reading of `rssi` dBm is, in centimetres, for a pair that hears
 // each other at `ref` dBm 1 m apart.
@@ -76,7 +84,8 @@ typedef struct {
     near_item_t items[NEAR_MAX];
 } near_view_t;
 
-// What a board's row says on the right: "HERE", "1.5M", "FAR", "AWAY" or "----".
+// What a board's row says on the right, five letters at most: "HERE", "~2M",
+// "10-20", "20-30", "30-40", "40M+", "AWAY" or "----".
 void near_label(const near_item_t *item, char out[8]);
 
 // 0 when the payload is the proximity screen, -1 if not.
