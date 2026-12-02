@@ -1183,7 +1183,7 @@ static void send_begin(int i, const char *rest)
     s_out.total = (uint32_t)total;
     s_out.sent = 0;
     s_out.active = true;
-    char size[12];
+    char size[21];
     snprintf(size, sizeof(size), "%lu", total);
     say_mac("ready", s_out.mac, size);
 }
