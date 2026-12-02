@@ -83,6 +83,7 @@ static wake_t wait_until(TickType_t due)
         if (left == 0 || left > portMAX_DELAY / 2) { // reached, or already past
             return WAKE_TIMEOUT;
         }
+        imu_poll(); // nothing is drawing now
         TickType_t step = pdMS_TO_TICKS(POLL_MS) ?: 1;
         vTaskDelay(left < step ? left : step);
     }

@@ -1,4 +1,9 @@
 // See imu.h. The register numbers are the same on all four chips.
+//
+// Only the main loop talks to the chip (imu_poll), between frames: while a frame
+// goes out, the screen's 40 MHz lines disturb the gyro's on a breadboard, and
+// reads fail or come back as nonsense. Everything else (the shot counter, the
+// "imu ..." commands) uses the latest reading it kept.
 #include "imu.h"
 #include <stdio.h>
 #include <stdlib.h>
@@ -6,6 +11,7 @@
 #include "board.h"
 #include "driver/i2c_master.h"
 #include "esp_log.h"
+#include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs.h"
@@ -23,7 +29,9 @@ static const char *TAG = "imu";
 #define WHO_MPU6050 0x68
 
 #define TIMEOUT_MS 20
-#define UPRIGHT_READINGS 16 // averaged for "imu upright", over about 160 ms
+#define READ_MS 15          // imu_poll reads it at most this often (it makes 100 a second)
+#define STALE_MS 250        // a reading older than this means it stopped answering
+#define UPRIGHT_READINGS 16 // averaged for "imu upright", over about half a second
 
 static i2c_master_bus_handle_t s_bus;
 static i2c_master_dev_handle_t s_dev;
@@ -33,7 +41,10 @@ static uint8_t s_who;
 // What the accelerometer reads standing upright: lying flat, chip up, until set.
 static const int32_t FLAT[3] = {0, 0, IMU_ONE_G};
 static int32_t s_up[3] = {0, 0, IMU_ONE_G};
-static portMUX_TYPE s_up_lock = portMUX_INITIALIZER_UNLOCKED;
+// The latest reading, and when it came (0: none yet).
+static imu_sample_t s_latest;
+static int64_t s_latest_us;
+static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED; // s_up and the latest reading
 
 static esp_err_t write_reg(uint8_t reg, uint8_t value)
 {
@@ -48,16 +59,16 @@ static esp_err_t read_regs(uint8_t reg, uint8_t *out, size_t len)
 
 static void set_up(const int32_t up[3])
 {
-    taskENTER_CRITICAL(&s_up_lock);
+    taskENTER_CRITICAL(&s_lock);
     memcpy(s_up, up, sizeof(s_up));
-    taskEXIT_CRITICAL(&s_up_lock);
+    taskEXIT_CRITICAL(&s_lock);
 }
 
 static void get_up(int32_t up[3])
 {
-    taskENTER_CRITICAL(&s_up_lock);
+    taskENTER_CRITICAL(&s_lock);
     memcpy(up, s_up, sizeof(s_up));
-    taskEXIT_CRITICAL(&s_up_lock);
+    taskEXIT_CRITICAL(&s_lock);
 }
 
 static void load_up(void)
@@ -99,6 +110,34 @@ static void give_up(void)
     s_addr = 0;
 }
 
+static void keep(const uint8_t regs[IMU_REGS])
+{
+    imu_sample_t s;
+    imu_unpack(regs, &s);
+    int64_t now = esp_timer_get_time();
+    taskENTER_CRITICAL(&s_lock);
+    s_latest = s;
+    s_latest_us = now;
+    taskEXIT_CRITICAL(&s_lock);
+}
+
+void imu_poll(void)
+{
+    if (!s_dev) {
+        return;
+    }
+    taskENTER_CRITICAL(&s_lock);
+    int64_t at = s_latest_us;
+    taskEXIT_CRITICAL(&s_lock);
+    if (at && esp_timer_get_time() - at < READ_MS * 1000LL) {
+        return; // fresh enough
+    }
+    uint8_t regs[IMU_REGS];
+    if (read_regs(REG_ACCEL_XOUT_H, regs, sizeof(regs)) == ESP_OK) {
+        keep(regs);
+    }
+}
+
 bool imu_start(void)
 {
     i2c_master_bus_config_t bus = {
@@ -109,6 +148,11 @@ bool imu_start(void)
         .glitch_ignore_cnt = 7,
         .flags.enable_internal_pullup = true, // the board has its own too
     };
+    // The driver logs every failed try, and warns that its own pins are taken
+    // each time it sets them up again (as resetting the bus does). This file
+    // says itself, once and in words, when the board stops answering.
+    esp_log_level_set("i2c.common", ESP_LOG_NONE);
+    esp_log_level_set("i2c.master", ESP_LOG_NONE);
     if (i2c_new_master_bus(&bus, &s_bus) != ESP_OK) {
         ESP_LOGW(TAG, "couldn't start I2C on GPIO %d and %d", BOARD_PIN_IMU_SDA, BOARD_PIN_IMU_SCL);
         s_bus = NULL;
@@ -167,6 +211,14 @@ bool imu_start(void)
         return false;
     }
     vTaskDelay(pdMS_TO_TICKS(30)); // the first smoothed readings
+    // The first reading now, so the shot counter starts from it.
+    uint8_t regs[IMU_REGS];
+    if (read_regs(REG_ACCEL_XOUT_H, regs, sizeof(regs)) != ESP_OK) {
+        ESP_LOGW(TAG, "gyro board at 0x%02X found, but couldn't read it", s_addr);
+        give_up();
+        return false;
+    }
+    keep(regs);
     load_up();
     ESP_LOGI(TAG, "gyro board: %s (WHO_AM_I 0x%02X) at 0x%02X on SDA GPIO %d, SCL GPIO %d", imu_chip_name(s_who), s_who,
              s_addr, BOARD_PIN_IMU_SDA, BOARD_PIN_IMU_SCL);
@@ -180,12 +232,15 @@ bool imu_ready(void)
 
 bool imu_read(imu_sample_t *out)
 {
-    uint8_t regs[IMU_REGS];
-    if (!s_dev || read_regs(REG_ACCEL_XOUT_H, regs, sizeof(regs)) != ESP_OK) {
+    if (!s_dev) {
         return false;
     }
-    imu_unpack(regs, out);
-    return true;
+    int64_t now = esp_timer_get_time();
+    taskENTER_CRITICAL(&s_lock);
+    *out = s_latest;
+    int64_t at = s_latest_us;
+    taskEXIT_CRITICAL(&s_lock);
+    return at && now - at < STALE_MS * 1000LL;
 }
 
 bool imu_tilt_now(int turn, imu_tilt_t *out)
@@ -237,7 +292,7 @@ static void set_upright(void)
             }
             got++;
         }
-        vTaskDelay(pdMS_TO_TICKS(10));
+        vTaskDelay(pdMS_TO_TICKS(2 * READ_MS)); // the main loop's next reading
     }
     if (!got) {
         ESP_LOGW(TAG, "the gyro board didn't answer: upright unchanged");

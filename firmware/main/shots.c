@@ -132,9 +132,11 @@ static bool tipped_now(void)
 
 #define GYRO_LOST 30 // readings in a row (a second) before it says so
 
-// Reads the gyro board, once a frame: tipped or not, and how far the liquid leans.
+// Reads the gyro board, once a frame before drawing (the last frame has gone
+// out, so the screen's lines are quiet): tipped or not, and how far it leans.
 static void read_gyro(void)
 {
+    imu_poll();
     imu_tilt_t t;
     if (!imu_tilt_now(s_shots->turn, &t)) {
         if (++s_gyro_misses == GYRO_LOST) {

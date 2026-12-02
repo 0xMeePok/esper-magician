@@ -18,11 +18,16 @@ bool imu_start(void);
 // True once imu_start() found the board.
 bool imu_ready(void);
 
-// The latest reading, straight from the chip. False if it didn't answer.
+// Reads the board, at most every 15 ms. Only from the main loop, between frames,
+// while the screen's lines are quiet (see imu.c).
+void imu_poll(void);
+
+// The latest reading imu_poll() kept. False if it has stopped answering (or
+// nothing is polling it).
 bool imu_read(imu_sample_t *out);
 
 // How it's tipped from upright, for the shot counter turned `turn` quarter
-// turns. False if the chip didn't answer.
+// turns. False if it has stopped answering.
 bool imu_tilt_now(int turn, imu_tilt_t *out);
 
 // An "imu ..." line.

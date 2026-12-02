@@ -58,8 +58,13 @@ describe.skipIf(!hasCompiler)('the gyro, for the shot counter', () => {
     ).toEqual(['0 0', '20 124', '0 0'])
   })
 
-  it('ignores readings that are no use', () => {
-    expect(ask([`tilt 0 0 100 ${FLAT} 0`, `tilt 0 0 ${G} 0 0 0 0`])).toEqual(['none', 'none'])
+  it('ignores readings that are no use: falling, nothing read, or shaken past what it can measure', () => {
+    expect(ask([`tilt 0 0 100 ${FLAT} 0`, `tilt 0 0 ${G} 0 0 0 0`, `tilt 32767 32767 0 ${FLAT} 0`, `tilt 0 ${G} ${G} ${FLAT} 0`])).toEqual([
+      'none',
+      'none',
+      'none',
+      '45 256', // 1.4 g: still fine
+    ])
   })
 
   it('tips at 45°, and stands back up below 30°', () => {

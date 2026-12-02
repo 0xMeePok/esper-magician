@@ -36,7 +36,7 @@ typedef struct {
 
 // How `accel` is tilted from `up` (what the accelerometer reads standing
 // upright), for the shot counter turned `turn` quarter turns (shots_core.h).
-// False when the reading is no use: nothing, or falling.
+// False when the reading is no use: nothing, falling, or shaken hard.
 bool imu_tilt(const int16_t accel[3], const int32_t up[3], int turn, imu_tilt_t *out);
 
 // Tipped, with some give: past IMU_TIP_DEG it's tipped, and stays tipped

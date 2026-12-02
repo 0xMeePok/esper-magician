@@ -38,7 +38,9 @@ bool imu_tilt(const int16_t accel[3], const int32_t up[3], int turn, imu_tilt_t 
     float a[3] = {accel[0], accel[1], accel[2]};
     float u[3] = {(float)up[0], (float)up[1], (float)up[2]};
     float la = length(a), lu = length(u);
-    if (la < IMU_ONE_G / 4 || lu < IMU_ONE_G / 4) {
+    // Under a quarter of a g it's falling (or nothing was read); near the 2 g
+    // the chip can measure, it's being shaken, or the reading is garbled.
+    if (la < IMU_ONE_G / 4 || la > IMU_ONE_G * 19 / 10 || lu < IMU_ONE_G / 4) {
         return false;
     }
     float c = (a[0] * u[0] + a[1] * u[1] + a[2] * u[2]) / (la * lu);
