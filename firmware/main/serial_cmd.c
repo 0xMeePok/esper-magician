@@ -58,6 +58,8 @@ static void run(const char *line)
         shots_request_drink(atoi(rest + 6));
     } else if (strncmp(rest, "turn ", 5) == 0) {
         shots_request_turn(atoi(rest + 5));
+    } else if (strncmp(rest, "place ", 6) == 0) {
+        shots_request_place(atoi(rest + 6));
     }
 }
 

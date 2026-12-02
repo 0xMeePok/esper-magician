@@ -27,35 +27,44 @@ const sin = (deg: number) => Math.round(G * Math.sin((deg * Math.PI) / 180))
 const cos = (deg: number) => Math.round(G * Math.cos((deg * Math.PI) / 180))
 
 describe.skipIf(!hasCompiler)('the gyro, for the shot counter', () => {
-  it('measures how far it is tipped from lying flat, and which side went down', () => {
+  // `tilt` answers: degrees from upright, the slopes (tan x 256) the picture's right side and its top
+  // have dipped, then the same two in degrees. A direction dips when the accelerometer, which reads
+  // straight up, points away from it. Lying flat chip up the picture's right is the chip's -Y, and its top
+  // (away from the pins) is +X; Z is the way the screen faces.
+  it('measures how far it is tipped from lying flat, and which way it went down', () => {
     expect(
       ask([
         `tilt 0 0 ${G} ${FLAT} 0`, // flat
-        `tilt 0 ${sin(30)} ${cos(30)} ${FLAT} 0`, // the screen's right side 30° down
+        `tilt 0 ${sin(30)} ${cos(30)} ${FLAT} 0`, // the screen's right side 30° down: tan 30° is 148/256
         `tilt 0 ${-sin(30)} ${cos(30)} ${FLAT} 0`, // its left side
-        `tilt ${sin(60)} 0 ${cos(60)} ${FLAT} 0`, // tipped 60° away from its pins: neither side lower
-        `tilt 0 ${sin(50)} ${cos(50)} ${FLAT} 0`, // past a tip: as far as a tip leans
-        `tilt 0 0 ${-G} ${FLAT} 0`, // upside down
+        `tilt ${-sin(30)} 0 ${cos(30)} ${FLAT} 0`, // its top (the edge away from the pins)
+        `tilt ${sin(60)} 0 ${cos(60)} ${FLAT} 0`, // its bottom, 60°
+        `tilt 0 ${sin(50)} ${cos(50)} ${FLAT} 0`, // past a tip, to the right
       ]),
-    ).toEqual(['0 0', '30 181', '30 -181', '60 0', '50 256', '180 0'])
+    ).toEqual(['0 0 0 0 0', '30 148 0 30 0', '30 -148 0 -30 0', '30 0 148 0 30', '60 0 -443 0 -60', '50 305 0 50 0'])
   })
 
   it('knows which side of the picture is which, however the screen is turned', () => {
-    // The same tip, towards the chip's +X (away from the screen's pins), for each turn.
+    // The same tip, the screen's bottom edge (its pins) going down, for each turn.
     const tip = `${sin(30)} 0 ${cos(30)} ${FLAT}`
-    expect(ask([`tilt ${tip} 0`, `tilt ${tip} 1`, `tilt ${tip} 2`, `tilt ${tip} 3`])).toEqual(['30 0', '30 181', '30 0', '30 -181'])
+    expect(ask([`tilt ${tip} 0`, `tilt ${tip} 1`, `tilt ${tip} 2`, `tilt ${tip} 3`])).toEqual([
+      '30 0 -148 0 -30',
+      '30 148 0 30 0',
+      '30 0 148 0 30',
+      '30 -148 0 -30 0',
+    ])
     // The right side down, upside down: the picture's left.
-    expect(ask([`tilt 0 ${sin(30)} ${cos(30)} ${FLAT} 2`])).toEqual(['30 -181'])
+    expect(ask([`tilt 0 ${sin(30)} ${cos(30)} ${FLAT} 2`])).toEqual(['30 -148 0 -30 0'])
   })
 
-  it('takes whatever way it was set upright as upright', () => {
+  it('measures from whatever upright it is given', () => {
     expect(
       ask([
-        `tilt ${G} 0 0 ${G} 0 0 0`, // standing up on the screen's pin edge, as set
-        `tilt ${cos(20)} ${sin(20)} 0 ${G} 0 0 0`, // turned 20° so the right side dips
-        `tilt 0 2000 16262 0 2000 16262 0`, // set upright leaning a little: that's level
+        `tilt ${G} 0 0 ${G} 0 0 0`, // standing up on the screen's pin edge
+        `tilt ${cos(20)} ${sin(20)} 0 ${G} 0 0 0`, // turned 20° so the right side dips: the surface stays level
+        `tilt 0 2000 16262 0 2000 16262 0`, // upright leaning a little: that's level
       ]),
-    ).toEqual(['0 0', '20 124', '0 0'])
+    ).toEqual(['0 0 0 0 0', '20 93 0 20 0', '0 0 0 0 0'])
   })
 
   it('ignores readings that are no use: falling, nothing read, or shaken past what it can measure', () => {
@@ -63,12 +72,48 @@ describe.skipIf(!hasCompiler)('the gyro, for the shot counter', () => {
       'none',
       'none',
       'none',
-      '45 256', // 1.4 g: still fine
+      '45 256 0 45 0', // 1.4 g: still fine
     ])
   })
 
-  it('tips at 45°, and stands back up below 30°', () => {
-    expect(ask(['tipped 44 0', 'tipped 45 0', 'tipped 31 1', 'tipped 30 1'])).toEqual(['0', '1', '1', '0'])
+  // `place PLACE TURN AX AY AZ` answers how far it's tipped the way that counts there, then the slopes.
+  // Standing up, on a head or on a cup, upright is the screen standing with its picture's top up (+X).
+  it('lying flat, counts a tip any way', () => {
+    expect(ask([`place 0 0 0 ${sin(30)} ${cos(30)}`, `place 0 0 ${sin(50)} 0 ${cos(50)}`])).toEqual(['30 148 0', '50 0 -305'])
+  })
+
+  it('standing up, counts only tipping it left or right', () => {
+    expect(
+      ask([
+        `place 1 0 ${G} 0 0`, // standing still
+        `place 1 0 ${cos(50)} ${sin(50)} 0`, // rocked 50° to the right
+        `place 1 0 ${cos(60)} 0 ${sin(60)}`, // leaned 60° back: not a shot, though the level rises
+        `place 1 0 0 ${-G} 0`, // on its side, right side up
+        `place 1 1 0 ${-G} 0`, // the same, but it stands sideways that way: standing still
+      ]),
+    ).toEqual(['0 0 0', '50 305 0', '0 0 443', '90 -512 0', '0 0 0'])
+  })
+
+  it('on your head, counts only tipping it back, not nods, turns or leaning sideways', () => {
+    expect(
+      ask([
+        `place 2 0 ${cos(50)} 0 ${sin(50)}`, // head back 50°: the screen faces up
+        `place 2 0 ${cos(50)} 0 ${-sin(50)}`, // a nod forward
+        `place 2 0 ${cos(50)} ${sin(50)} 0`, // leaning sideways
+        `place 2 0 ${G} 0 0`, // looking ahead (a turn of the head changes nothing it can feel)
+      ]),
+    ).toEqual(['50 0 305', '0 0 -305', '0 305 0', '0 0 0'])
+  })
+
+  it('on your cup, counts a tip any way, but it takes 60°', () => {
+    expect(ask([`place 3 0 ${cos(70)} 0 ${sin(70)}`])).toEqual(['70 0 512'])
+    expect(ask(['tipped 59 0 3', 'tipped 60 0 3', 'tipped 41 1 3', 'tipped 40 1 3'])).toEqual(['0', '1', '1', '0'])
+  })
+
+  it('tips at 45°, and stands back up below 30°, elsewhere', () => {
+    for (const place of [0, 1, 2]) {
+      expect(ask([`tipped 44 0 ${place}`, `tipped 45 0 ${place}`, `tipped 31 1 ${place}`, `tipped 30 1 ${place}`])).toEqual(['0', '1', '1', '0'])
+    }
   })
 
   it('reads the chip’s registers and names it', () => {

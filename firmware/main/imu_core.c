@@ -13,6 +13,28 @@ void imu_unpack(const uint8_t r[IMU_REGS], imu_sample_t *out)
     out->temp = (int16_t)((r[6] << 8) | r[7]);
 }
 
+const imu_place_t IMU_PLACE[IMU_PLACES] = {
+    {45, 30, 60},  // lying flat
+    {45, 30, 60},  // standing up
+    {45, 30, 300}, // on your head: a glance up is quicker than a shot
+    {60, 40, 200}, // on your cup
+};
+
+// The picture's top in the chip's axes standing up, for each of the turns.
+static const int8_t TOP[4][3] = {
+    {1, 0, 0},  // upright: away from the screen's pins
+    {0, -1, 0}, // sideways with the pins on the right: the screen's right
+    {-1, 0, 0}, // upside down
+    {0, 1, 0},  // sideways with the pins on the left
+};
+
+void imu_upright(int place, int turn, int32_t up[3])
+{
+    for (int k = 0; k < 3; k++) {
+        up[k] = place == IMU_FLAT ? (k == 2 ? IMU_ONE_G : 0) : TOP[turn & 3][k] * IMU_ONE_G;
+    }
+}
+
 // The picture's right in the chip's axes, for each of the shot counter's turns.
 static const int8_t RIGHT[4][3] = {
     {0, -1, 0}, // upright: the screen's right, away from VCC
@@ -26,11 +48,30 @@ static float length(const float v[3])
     return sqrtf(v[0] * v[0] + v[1] * v[1] + v[2] * v[2]);
 }
 
-// How far the picture's right dips below level, as a sine: standing still the
-// accelerometer reads straight up, so the right dips when it points away from up.
-static float dip(const float v[3], float len, const int8_t right[3])
+static float dot(const float a[3], const float b[3])
 {
-    return -(v[0] * right[0] + v[1] * right[1] + v[2] * right[2]) / len;
+    return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+}
+
+// Degrees of a dip whose sine is `s`, `z` being how upright it still is, in a
+// plane; 0 when too little of the tip lies in that plane to say.
+static int degrees(float s, float z)
+{
+    if (s * s + z * z < 0.25f) {
+        return 0;
+    }
+    return (int)lroundf(atan2f(s, z) * 180 / PI_F);
+}
+
+// tan x 256 of a dip whose sine is `s`, `z` being how upright it still is (the
+// cosine), kept to IMU_MAX_SLOPE: past upside down it's as steep as it gets.
+static int slope(float s, float z)
+{
+    if (z <= 0.01f) {
+        return s > 0 ? IMU_MAX_SLOPE : s < 0 ? -IMU_MAX_SLOPE : 0;
+    }
+    long t = lroundf(s / z * 256);
+    return t > IMU_MAX_SLOPE ? IMU_MAX_SLOPE : t < -IMU_MAX_SLOPE ? -IMU_MAX_SLOPE : (int)t;
 }
 
 bool imu_tilt(const int16_t accel[3], const int32_t up[3], int turn, imu_tilt_t *out)
@@ -43,20 +84,54 @@ bool imu_tilt(const int16_t accel[3], const int32_t up[3], int turn, imu_tilt_t 
     if (la < IMU_ONE_G / 4 || la > IMU_ONE_G * 19 / 10 || lu < IMU_ONE_G / 4) {
         return false;
     }
-    float c = (a[0] * u[0] + a[1] * u[1] + a[2] * u[2]) / (la * lu);
+    for (int k = 0; k < 3; k++) {
+        a[k] /= la;
+        u[k] /= lu;
+    }
+    float c = dot(a, u);
     c = c > 1 ? 1 : c < -1 ? -1 : c;
     out->angle = (int)lroundf(acosf(c) * 180 / PI_F);
-    // Measured from how it stands upright, so upright never leans.
-    const int8_t *right = RIGHT[turn & 3];
-    float s = dip(a, la, right) - dip(u, lu, right);
-    long lean = lroundf(s / sinf(IMU_TIP_DEG * PI_F / 180) * IMU_FULL_LEAN);
-    out->lean = lean > IMU_FULL_LEAN ? IMU_FULL_LEAN : lean < -IMU_FULL_LEAN ? -IMU_FULL_LEAN : (int)lean;
+    // Measured from how it stands upright: the picture's right made square to
+    // upright, then the way its top faces, square to both (lying flat, the
+    // edge away from the screen's pins). Standing still the accelerometer
+    // reads straight up, so a direction dips when it points away from up.
+    float r[3] = {RIGHT[turn & 3][0], RIGHT[turn & 3][1], RIGHT[turn & 3][2]};
+    float ru = dot(r, u);
+    for (int k = 0; k < 3; k++) {
+        r[k] -= ru * u[k];
+    }
+    float lr = length(r);
+    if (lr < 0.1f) { // set upright with the picture's right pointing up: no sides to speak of
+        out->lean = out->rise = out->roll = out->pitch = 0;
+        return true;
+    }
+    for (int k = 0; k < 3; k++) {
+        r[k] /= lr;
+    }
+    float f[3] = {u[1] * r[2] - u[2] * r[1], u[2] * r[0] - u[0] * r[2], u[0] * r[1] - u[1] * r[0]};
+    out->lean = slope(-dot(a, r), c);
+    out->rise = slope(-dot(a, f), c);
+    out->roll = degrees(-dot(a, r), c);
+    out->pitch = degrees(-dot(a, f), c);
     return true;
 }
 
-bool imu_tipped(int angle, bool was_tipped)
+int imu_tip(const imu_tilt_t *t, int place)
 {
-    return was_tipped ? angle > IMU_UPRIGHT_DEG : angle >= IMU_TIP_DEG;
+    switch (place) {
+    case IMU_STANDING:
+        return t->roll < 0 ? -t->roll : t->roll;
+    case IMU_HEAD:
+        return t->pitch > 0 ? t->pitch : 0;
+    default: // lying flat, or on a cup: any way
+        return t->angle;
+    }
+}
+
+bool imu_tipped(int tip, bool was_tipped, int place)
+{
+    const imu_place_t *p = &IMU_PLACE[place < 0 || place >= IMU_PLACES ? IMU_FLAT : place];
+    return was_tipped ? tip > p->back_deg : tip >= p->tip_deg;
 }
 
 const char *imu_chip_name(uint8_t who_am_i)

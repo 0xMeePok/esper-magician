@@ -69,7 +69,10 @@ function playTs(count: number, seed: number, drink: number, turn: Turn, steps: s
   for (const step of steps) {
     if (step[0] === 'a') advanceShots(s, Number(step.slice(1)))
     else if (step[0] === 't') counted += tiltShots(s, step[1] === '1') ? 1 : 0
-    else if (step[0] === 'g') leanShots(s, Number(step.slice(1)))
+    else if (step[0] === 'g') {
+      const [lean, rise] = step.slice(1).split(',').map(Number)
+      leanShots(s, lean!, rise ?? 0)
+    }
     else if (step[0] === 's') setShotsCount(s, Number(step.slice(1)))
     else if (step[0] === 'l') setShotsLook(s, Number(step[1]), Number(step[2]) as Turn)
     else if (step === 'f') chunks.push(onScreen(s))
@@ -114,7 +117,11 @@ const PLAYS: { name: string; count: number; seed: number; drink: number; turn: T
   { name: 'long run', count: 6, seed: 12345, drink: 3, turn: 1, steps: ['a20000', 'f', 'a40000', 'f'] },
   // A gyro leans it part way, then tips it to the low side, then the other way.
   { name: 'leaning with a gyro', count: 2, seed: 31, drink: 0, turn: 0, steps: ['g90', 'a900', 'f', 'g-180', 'a1700', 'f', 'g-256', 't1', 'a2000', 'f', 't0', 'g40', 'a2800', 'f', 'g256', 't1', 'a3100', 'f'] },
-  { name: 'leaning sideways', count: 7, seed: 4, drink: 1, turn: 3, steps: ['g-120', 'a1200', 'f', 'g300', 't1', 'a1500', 'f', 't0', 'g0', 'a2400', 'f'] },
+  { name: 'leaning sideways', count: 7, seed: 4, drink: 1, turn: 3, steps: ['g-120,60', 'a1200', 'f', 'g300,40', 't1', 'a1500', 'f', 't0', 'g0', 'a2400', 'f'] },
+  // Its top dipped, as if drinking it: the liquid runs up the glass, a tip that way throws it over the
+  // rim, and it runs back down. Then a tip towards the bottom slams it down.
+  { name: 'drinking it', count: 1, seed: 17, drink: 0, turn: 0, steps: ['g0,120', 'a900', 'f', 'g30,300', 't1', 'a1150', 'f', 'a1700', 'f', 't0', 'g0,0', 'a2300', 'f', 'g-20,-300', 't1', 'a2550', 'f', 't0', 'a3400', 'f'] },
+  { name: 'drinking it sideways and groggy', count: 6, seed: 23, drink: 3, turn: 1, steps: ['g-40,200', 'a1000', 'f', 't1', 'a1300', 'f', 't0', 'g0,-50', 'a2200', 'f'] },
 ]
 
 describe.skipIf(!hasCompiler)('the preview draws what the screen draws', () => {
@@ -153,8 +160,8 @@ describe('the shot counter', () => {
     tiltShots(left, true)
     expect(left.tilt).toBe(-1)
     const right = newShots(0, 1)
-    leanShots(right, 900) // kept to a tip's worth
-    expect(right.lean).toBe(256)
+    leanShots(right, 900) // kept to 63°
+    expect(right.lean).toBe(512)
     tiltShots(right, true)
     expect(right.tilt).toBe(1)
     // Leaning right, the liquid settles lower on the left than leaning left does.
@@ -168,6 +175,23 @@ describe('the shot counter', () => {
     expect(settled(0)).toBeLessThan(settled(-200))
   })
 
+  it('runs up the glass as its top dips, and a tip that way throws it up and over', () => {
+    const s = newShots(0, 1)
+    leanShots(s, 0, 256)
+    advanceShots(s, 3000)
+    expect(s.shift >> 8).toBeGreaterThan(100) // most of the 110 px it can run
+    tiltShots(s, true)
+    expect(s.tilt).toBe(2)
+    leanShots(s, 0, 0)
+    advanceShots(s, 6000)
+    expect(s.shift >> 8).toBe(0) // back down
+    // Tipped towards the bottom it stays put, and slams down.
+    const down = newShots(0, 1)
+    leanShots(down, 30, -300)
+    tiltShots(down, true)
+    expect([down.tilt, down.shift]).toEqual([-2, 0])
+  })
+
   it('stands sideways as a wide glass, and keeps the count when turned or poured another drink', () => {
     const s = newShots(4, 1, 0, 0)
     expect([shotsWidth(s), shotsHeight(s)]).toEqual([170, 320])
@@ -177,9 +201,11 @@ describe('the shot counter', () => {
     expect([shotsWidth(s), shotsHeight(s), s.count, s.drink, s.turn]).toEqual([170, 320, 4, 3, 2])
   })
 
-  it('packs the count, drink and turn to start from, and reads them back', () => {
-    expect(parseShots(packShots(42, 7, 2, 3))).toEqual({ count: 42, drink: 2, turn: 3 })
-    expect(parseShots(packShots(1234))).toEqual({ count: 999, drink: 0, turn: 0 })
+  it('packs the count, drink, turn and placement to start from, and reads them back', () => {
+    expect(parseShots(packShots(42, 7, 2, 3, 2))).toEqual({ count: 42, drink: 2, turn: 3, place: 2 })
+    expect(parseShots(packShots(1234))).toEqual({ count: 999, drink: 0, turn: 0, place: 0 })
+    // Sent before there were placements: lying flat.
+    expect(parseShots(packShots(3, 0, 1, 1, 3).subarray(0, 14))).toEqual({ count: 3, drink: 1, turn: 1, place: 0 })
     expect(parseShots(new Uint8Array(16))).toBeNull()
   })
 })

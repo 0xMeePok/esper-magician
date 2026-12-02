@@ -17,7 +17,10 @@
 //   0x0D  uint8_t  turn      how the screen stands, in quarter turns: 0 upright,
 //                            1 sideways with its pins on the right, 2 upside
 //                            down, 3 sideways with its pins on the left
-//   0x0E  uint8_t  zero[2]
+//   0x0E  uint8_t  place     where it goes, which says which tilts count as a shot
+//                            (imu_core.h): 0 lying flat, 1 standing up, 2 on
+//                            your head, 3 on your cup
+//   0x0F  uint8_t  zero
 #pragma once
 
 #include <stdbool.h>
@@ -30,6 +33,7 @@
 
 #define SHOTS_MAX 999
 #define SHOTS_DRINKS 4
+#define SHOTS_PLACES 4
 #define SHOTS_PAYLOAD_BYTES 16
 #define SHOTS_STEP_MS 16   // the liquid moves in steps this long
 #define SHOTS_FLASH_MS 900 // how long a new count flashes
@@ -57,20 +61,25 @@ typedef struct {
     uint32_t rng;
     uint32_t steps;
     uint32_t t_ms;        // how far the liquid has got
-    int tilt;             // while tilted, the side the liquid runs to (-1 left, 1 right); 0 upright
+    int tilt;             // while tipped, the way it threw the liquid: -1 left, 1 right, and with
+                          // a gyro 2 towards the top (as if drinking it), -2 the bottom; 0 upright
     int count;
     uint32_t flash_until; // the count flashes while t_ms is before this
     int drink;
     int turn;
     int32_t rock;         // the gentle lean it rocks with between tips
-    int32_t lean;         // from a gyro: how far it leans and which side is lower, in
-                          // 1/256 of a tip (-256 left .. 256 right); 0 without one
+    // From a gyro (shots_set_lean); all 0 without one.
+    int32_t lean;         // the slope the surface settles at: tan x 256, + when the right side is lower
+    int32_t rise;         // how far the picture's top has dipped: tan x 256, + when it's lower
+    int32_t shift;        // how far the level has risen up the glass (1/256 px), and how fast
+    int32_t shift_v;
+    bool gyro;            // a gyro has said: the liquid follows it
 } shots_t;
 
-// The count a payload starts from (and its drink and turn), or -1 if it isn't
-// a shot counter.
-int shots_parse(const uint8_t *payload, size_t len, int *drink, int *turn);
-void shots_pack(int count, int drink, int turn, uint8_t out[SHOTS_PAYLOAD_BYTES]);
+// The count a payload starts from (and its drink, turn and place), or -1 if it
+// isn't a shot counter.
+int shots_parse(const uint8_t *payload, size_t len, int *drink, int *turn, int *place);
+void shots_pack(int count, int drink, int turn, int place, uint8_t out[SHOTS_PAYLOAD_BYTES]);
 
 void shots_init(shots_t *s, int count, uint32_t seed, int drink, int turn);
 
@@ -88,15 +97,19 @@ int shots_level(int count);
 // Moves the liquid on to `t_ms` (since shots_init), a step at a time.
 void shots_advance(shots_t *s, uint32_t t_ms);
 
-// The tilt switch tipped (true) or came back upright (false). Tipping counts
-// one, flashes the number and throws the liquid to a side: the side that's
-// lower when a gyro says (shots_set_lean), otherwise either. True when it counted.
+// Tipped (true), as the gyro counts one or the website's preview button does,
+// or back upright (false). Tipping counts one, flashes the number and throws
+// the liquid: with a gyro (shots_set_lean) the way it was tipped (to a side,
+// towards the top or towards the bottom), otherwise to either side. True when
+// it counted.
 bool shots_set_tilt(shots_t *s, bool tilted);
 
-// From a gyro, every frame: how far the screen leans short of a tip, so the
-// liquid leans with it. -256 (left side lower) .. 256 (right side lower), where
-// 256 leans as far as a tip does.
-void shots_set_lean(shots_t *s, int lean);
+// From a gyro, every frame. `lean`: the slope across the picture the liquid's
+// surface settles at, so it stays level as the screen leans (tan of the angle
+// x 256, -512..512, + when the right side is lower). `rise`: the same for the
+// picture's top (+ when it's lower): the level rises up the glass, as when
+// drinking from it. From the first call the liquid follows the gyro.
+void shots_set_lean(shots_t *s, int lean, int rise);
 
 // Sets the count (kept to 0..999) and flashes it.
 void shots_set_count(shots_t *s, int count);

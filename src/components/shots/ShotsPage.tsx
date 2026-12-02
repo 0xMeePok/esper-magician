@@ -12,6 +12,7 @@ import {
   DRINKS,
   newShots,
   packShots,
+  PLACES,
   setShotsCount,
   setShotsLook,
   SHOTS_MAX,
@@ -19,6 +20,7 @@ import {
   shotsLevel,
   tiltShots,
   type DrinkId,
+  type Place,
   type Shots,
   type Turn,
 } from '../../shots/shotsCore.ts'
@@ -29,6 +31,8 @@ import Footer from '../Footer.tsx'
 import Header from '../Header.tsx'
 import SerialPanel from '../SerialPanel.tsx'
 import { Choice } from '../text/controls.tsx'
+import PlacementPicker from './PlacementPicker.tsx'
+import { PLACE_CHOICES } from './placeChoices.ts'
 import './shots-page.css'
 
 const COUNT_KEY = 'esper-magician:shots-count'
@@ -59,16 +63,18 @@ function keepCount(count: number) {
   }
 }
 
-type Look = { drink: number; turn: Turn }
+/** What it pours, which way up the screen stands, and where it goes (which says which tilts count). */
+type Look = { drink: number; turn: Turn; place: Place }
 
 function readLook(): Look {
   try {
     const raw = JSON.parse(localStorage.getItem(LOOK_KEY) ?? '{}') as Partial<Look>
     const drink = Number.isInteger(raw.drink) && raw.drink! >= 0 && raw.drink! < DRINKS.length ? raw.drink! : 0
     const turn = Number.isInteger(raw.turn) ? ((raw.turn! & 3) as Turn) : 0
-    return { drink, turn }
+    const place = Number.isInteger(raw.place) && raw.place! >= 0 && raw.place! < PLACES.length ? raw.place! : 0
+    return { drink, turn, place }
   } catch {
-    return { drink: 0, turn: 0 }
+    return { drink: 0, turn: 0, place: 0 }
   }
 }
 
@@ -81,7 +87,7 @@ function keepLook(look: Look) {
 }
 
 const COUNT_LINE = /shots: count (\d+)|not showing the shot counter/
-const LOOK_LINE = /shots: drink (\w+), turn (\d)/
+const LOOK_LINE = /shots: drink (\w+), turn (\d)(?:, place (\w+))?/
 
 /** The newest line from the screen that matches (and `accept` takes), or null. */
 function newestLine(log: LogLine[], pattern: RegExp, accept: (text: string) => boolean = () => true): LogLine | null {
@@ -105,6 +111,8 @@ export default function ShotsPage() {
   const [look, setLook] = useState(readLook)
   const shots = useRef<Shots | null>(null)
   shots.current ??= newShots(count, (Math.random() * 0xffffffff) >>> 0, look.drink, look.turn)
+  // Sent with the counter: the preview doesn't need it.
+  const place = useRef(look.place)
   const [tipped, setTipped] = useState(false)
   const [draft, setDraft] = useState('')
   const [absent, setAbsent] = useState(false)
@@ -115,7 +123,7 @@ export default function ShotsPage() {
     budget: mediaBudget(SCREEN_ID),
     source: async (): Promise<FlashSource> => {
       const s = shots.current!
-      const payload = packShots(s.count, Math.floor(Date.now() / 1000), s.drink, s.turn)
+      const payload = packShots(s.count, Math.floor(Date.now() / 1000), s.drink, s.turn, place.current)
       return { kind: 'ready', blob: new Blob([payload.slice().buffer], { type: SHOTS_TYPE }), type: SHOTS_TYPE }
     },
     identity: () => ({ item: 'shots', version: '1' }),
@@ -160,17 +168,19 @@ export default function ShotsPage() {
     [connected, toScreen],
   )
 
-  /** Another drink or way up: shown, kept, and sent to the screen if it's connected. */
+  /** Another drink, way up or placement: shown, kept, and sent to the screen if it's connected. */
   const changeLook = useCallback(
     (next: Look, fromScreen = false) => {
       const s = shots.current!
-      const before = { drink: s.drink, turn: s.turn }
+      const before = { drink: s.drink, turn: s.turn, place: place.current }
       setShotsLook(s, next.drink, next.turn)
+      place.current = next.place
       setLook(next)
       keepLook(next)
       if (fromScreen || !connected) return
       if (next.drink !== before.drink) toScreen(`shots drink ${next.drink}`)
       if (next.turn !== before.turn) toScreen(`shots turn ${next.turn}`)
+      if (next.place !== before.place) toScreen(`shots place ${next.place}`)
     },
     [connected, toScreen],
   )
@@ -203,17 +213,22 @@ export default function ShotsPage() {
     }
   }, [flash.log, commit, fromTarget])
 
-  // And what it's pouring, and which way up it stands.
+  // And what it's pouring, which way up it stands and where it goes (older firmware doesn't say).
   const handledLook = useRef<LogLine | null>(null)
   useEffect(() => {
     const line = newestLine(flash.log, LOOK_LINE, fromTarget)
     if (!line || line === handledLook.current) return
     handledLook.current = line
-    const [, name, turn] = line.text.match(LOOK_LINE)!
+    const [, name, turn, placed] = line.text.match(LOOK_LINE)!
     const drink = DRINKS.findIndex((item) => item.id === name)
-    const next = { drink: drink < 0 ? 0 : drink, turn: (Number(turn) & 3) as Turn }
+    const where = PLACES.indexOf(placed as (typeof PLACES)[number])
+    const next = {
+      drink: drink < 0 ? 0 : drink,
+      turn: (Number(turn) & 3) as Turn,
+      place: (where < 0 ? place.current : where) as Place,
+    }
     const s = shots.current!
-    if (next.drink !== s.drink || next.turn !== s.turn) changeLook(next, true)
+    if (next.drink !== s.drink || next.turn !== s.turn || next.place !== place.current) changeLook(next, true)
   }, [flash.log, changeLook, fromTarget])
 
   // The preview plays at the screen's pace.
@@ -252,6 +267,7 @@ export default function ShotsPage() {
   const sideways = (look.turn & 1) === 1
   const drinkLabel = DRINKS[look.drink]!.label
   const standing = ORIENTATION_CHOICES.find((item) => item.value === orientationOf(look.turn))!.label.toLowerCase()
+  const placed = PLACE_CHOICES[look.place]!.label.toLowerCase()
   const typed = draft.trim() === '' ? null : Number(draft)
   const typedOk = typed !== null && Number.isInteger(typed) && typed >= 0 && typed <= SHOTS_MAX
 
@@ -286,7 +302,7 @@ export default function ShotsPage() {
             >
               {tipped ? 'Tipped…' : 'Hold to tip the glass'}
             </button>
-            <p className="helper shots-preview__hint">Tips it like the tilt switch does: each tip counts one. Let go to stand it back up.</p>
+            <p className="helper shots-preview__hint">Tips it as a shot does on your screen: each tip counts one. Let go to stand it back up.</p>
           </div>
 
           <FlashPanel
@@ -309,7 +325,7 @@ export default function ShotsPage() {
             onSkipWifi={flash.skipWifi}
           />
           <p className="helper shots-page__send-note">
-            Sending puts the shot counter on your screen: {drinkLabel.toLowerCase()}, {standing}, starting from {count}.
+            Sending puts the shot counter on your screen: {drinkLabel.toLowerCase()}, {standing}, {placed}, starting from {count}.
           </p>
           {flash.usbAvailable || flash.device ? (
             <SerialPanel
@@ -413,6 +429,15 @@ export default function ShotsPage() {
             />
           </section>
 
+          <section className="panel shots-place" aria-labelledby="shots-place-heading">
+            <h2 id="shots-place-heading">Where it goes</h2>
+            <p className="helper">
+              Pick how your screen, with its ESP32 and gyro board, is placed. Only the tilt that’s a shot there counts, so moving
+              about doesn’t.
+            </p>
+            <PlacementPicker value={look.place} turn={look.turn} onChange={(next) => changeLook({ ...look, place: next })} />
+          </section>
+
           <section className="panel shots-levels" aria-labelledby="shots-levels-heading">
             <h2 id="shots-levels-heading">How groggy</h2>
             <ol className="shots-levels__list">
@@ -428,17 +453,15 @@ export default function ShotsPage() {
           </section>
 
           <section className="panel shots-wiring" aria-labelledby="shots-wiring-heading">
-            <h2 id="shots-wiring-heading">The tilt switch, or a gyro board</h2>
+            <h2 id="shots-wiring-heading">The gyro board</h2>
             <p className="helper">
-              A ball tilt switch between <strong>GPIO 19</strong> and <strong>GND</strong>, either way round. It reads closed standing up
-              and open once tipped. Each tip counts one; it has to stand back up for a moment before the next. Which way the beer
-              sloshes is up to chance, since the switch can’t tell.
+              An MPU-9250, 6500 or 9255 board (or an MPU-6050) on I2C: <strong>SDA</strong> to <strong>GPIO 16</strong> and{' '}
+              <strong>SCL</strong> to <strong>GPIO 17</strong> (GPIO 5 and 15 on the 30-pin board), ADO and FSYNC to GND, NCS to 3.3 V.
+              Lay it with its pins along the same edge as the screen’s, so it can tell left from right.
             </p>
             <p className="helper">
-              A gyro board (MPU-9250, 6500 or 9255, or an MPU-6050) can tell. On I2C, with <strong>SDA</strong> to{' '}
-              <strong>GPIO 16</strong> and <strong>SCL</strong> to <strong>GPIO 17</strong> (GPIO 5 and 15 on the 30-pin board), ADO and
-              FSYNC to GND and NCS to 3.3 V, the player uses it instead of the switch. A tip is 45° from lying flat, and the beer runs
-              to the side that went down. Short of a tip, it leans as you tilt the screen.
+              The beer follows it: tilt the screen and the surface stays level; tip its top back and the level rises up the glass.
+              A shot throws the beer the way it was tipped.
             </p>
           </section>
         </div>
