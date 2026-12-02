@@ -428,11 +428,17 @@ export default function ShotsPage() {
           </section>
 
           <section className="panel shots-wiring" aria-labelledby="shots-wiring-heading">
-            <h2 id="shots-wiring-heading">The tilt switch</h2>
+            <h2 id="shots-wiring-heading">The tilt switch, or a gyro board</h2>
             <p className="helper">
               A ball tilt switch between <strong>GPIO 19</strong> and <strong>GND</strong>, either way round. It reads closed standing up
               and open once tipped. Each tip counts one; it has to stand back up for a moment before the next. Which way the beer
               sloshes is up to chance, since the switch can’t tell.
+            </p>
+            <p className="helper">
+              A gyro board (MPU-9250, 6500 or 9255, or an MPU-6050) can tell. On I2C, with <strong>SDA</strong> to{' '}
+              <strong>GPIO 16</strong> and <strong>SCL</strong> to <strong>GPIO 17</strong> (GPIO 5 and 15 on the 30-pin board), ADO and
+              FSYNC to GND and NCS to 3.3 V, the player uses it instead of the switch. A tip is 45° from lying flat, and the beer runs
+              to the side that went down. Short of a tip, it leans as you tilt the screen.
             </p>
           </section>
         </div>

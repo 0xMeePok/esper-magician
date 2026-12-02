@@ -242,10 +242,12 @@ static int surface(const shots_t *s, int x)
     return layout(s)->rest - (s->h[x >> 1] >> 8);
 }
 
-// Where the surface settles: rocking gently, or leaning hard while tilted.
+// Where the surface settles: rocking gently, leaning hard while tilted, or as
+// far as a gyro says the screen leans.
 static int32_t target(const shots_t *s, const layout_t *l, int i)
 {
-    return (s->tilt * l->slope + s->rock) * (2 * i - (l->cols - 1));
+    int32_t lean = s->tilt ? s->tilt * l->slope : (s->lean * l->slope) >> 8;
+    return (lean + s->rock) * (2 * i - (l->cols - 1));
 }
 
 static void spawn_drop(shots_t *s, int col)
@@ -423,8 +425,8 @@ bool shots_set_tilt(shots_t *s, bool tilted)
         return false;
     }
     const layout_t *l = layout(s);
-    // A ball switch can't say which way it tipped: pick a side.
-    int dir = rnd(s, 2) ? 1 : -1;
+    // A ball switch can't say which way it tipped: pick a side. A gyro can.
+    int dir = s->lean > 0 ? 1 : s->lean < 0 ? -1 : rnd(s, 2) ? 1 : -1;
     s->tilt = dir;
     for (int i = 0; i < l->cols; i++) {
         s->v[i] += dir * l->push * (2 * i - (l->cols - 1));
@@ -437,6 +439,11 @@ bool shots_set_tilt(shots_t *s, bool tilted)
     }
     s->flash_until = s->t_ms + SHOTS_FLASH_MS;
     return true;
+}
+
+void shots_set_lean(shots_t *s, int lean)
+{
+    s->lean = clamp_to(lean, -256, 256);
 }
 
 void shots_set_count(shots_t *s, int count)

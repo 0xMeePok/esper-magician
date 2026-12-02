@@ -3,8 +3,8 @@
 //   shots_host OUT.raw COUNT SEED DRINK TURN STEP...
 //
 // Each STEP is "a<ms>" (move on to that time), "t1" or "t0" (tilt switch
-// tipped or upright), "s<n>" (set the count), "l<drink><turn>" (another drink
-// or way up), or "f" (draw the whole screen as the player does, band by band
+// tipped or upright), "g<lean>" (a gyro's lean, -256..256), "s<n>" (set the
+// count), "l<drink><turn>" (another drink or way up), or "f" (draw the whole screen as the player does, band by band
 // placed with shots_place, and add it to OUT.raw: 170 x 320 little-endian
 // RGB565, the screen's own rows). Prints the end state as JSON.
 #include <stdio.h>
@@ -38,6 +38,9 @@ int main(int argc, char **argv)
             break;
         case 't':
             counted += shots_set_tilt(&s, step[1] == '1');
+            break;
+        case 'g':
+            shots_set_lean(&s, atoi(step + 1));
             break;
         case 's':
             shots_set_count(&s, atoi(step + 1));

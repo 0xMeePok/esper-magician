@@ -112,6 +112,31 @@ screen has stood up again for 250 ms (and never twice within 0.7 s), since the
 ball rattles as it moves. With no switch wired the pin reads tipped all the
 time, which never counts.
 
+Or a **gyro board** instead of the switch: an MPU-9250, 6500 or 9255 board
+(GY-9250), or an MPU-6050 one, on I2C. The player looks for it at start-up and,
+if it's there, tips with it: 45° from upright is a tip, and back within 30° is
+upright again (the same 60 ms and 250 ms as the switch). It also knows which
+way it tipped, so the drink runs to the side that went down, and the liquid
+leans as you tilt the screen short of a tip.
+
+| Gyro board pin | 38-pin | 30-pin |
+| --- | --- | --- |
+| VCC | 3V3 | 3V3 |
+| GND | GND | GND |
+| SDA | GPIO 16 | GPIO 5 |
+| SCL | GPIO 17 | GPIO 15 |
+| ADO | GND (address 0x68) | GND |
+| NCS | 3V3 (keeps it on I2C) | 3V3 |
+| FSYNC | GND | GND |
+
+EDA, ECL and INT stay empty. The board has its own regulator and pull-ups, so
+nothing else is needed. Upright means lying flat with the chip up, as on a
+breadboard; send `imu upright` over USB with the screen standing the way you
+want, and that's upright from then on (`imu flat` goes back). `imu ?` says what
+it reads. The 38-pin breadboard wiring with the button and the gyro board is in
+`wiring-38pin-button-gyro.png` at the top of the repo; the sides assume the gyro
+board lies beside the screen with its pins along the same edge.
+
 Go by the labels printed on your screen. If its pins are in a different order,
 move the wires to match the labels, not the positions. The pins live in
 `main/board.h`; if you wire a pin differently, change that line and build again.
@@ -126,7 +151,7 @@ From `partitions.media.csv`, which `src/flashLayout.ts` on the website follows:
 | partition table | 0x8000 | 3 KB | |
 | nvs | 0x9000 | 20 KB | Wi-Fi details, the shot count, linked and paired boards |
 | otadata | 0xE000 | 8 KB | which player slot to start |
-| ota_0 | 0x10000 | 896 KB | the player (about 760 KB) |
+| ota_0 | 0x10000 | 896 KB | the player (about 780 KB) |
 | ota_1 | 0xF0000 | 896 KB | room for the next player version |
 | media | 0x1D0000 | 2,240 KB | a 4 KB header, then the JPEG or GIF (up to 2.18 MB) |
 
@@ -157,8 +182,10 @@ main/
 ├── media_format.c   the header and CRC-32 (plain C, tested on a computer)
 ├── scene.c          plays text designs: background, moving sprites, what to redraw
 ├── scene_format.c   reads designs, motion and drawing (plain C, tested on a computer)
-├── shots.c          the shot counter on the screen: tilt switch, count/drink/turn in NVS, both cores drawing
+├── shots.c          the shot counter on the screen: tilt switch or gyro, count/drink/turn in NVS, both cores drawing
 ├── shots_core.c     the shot counter's drinks, liquid, groggy effects and turning (plain C, tested on a computer)
+├── imu.c            the gyro board on I2C, if there is one, and "imu ?", "imu upright", "imu flat"
+├── imu_core.c       how far it's tipped and which side is lower (plain C, tested on a computer)
 ├── clock.c          the digital clock on the screen: keeps time once told it, redraws only what changes
 ├── clock_core.c     the clock's face and calendar (plain C, tested on a computer)
 ├── serial_cmd.c     "shots N", "shots drink N", "shots turn N", "shots?" and "time MS OFFSET" from the website over USB

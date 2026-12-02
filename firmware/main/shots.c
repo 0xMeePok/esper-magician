@@ -1,6 +1,7 @@
 // See shots.h. The tilt switch is a ball switch between BOARD_PIN_TILT and
 // GND: the ball closes it while the screen stands upright (the pin reads low)
-// and rolls off when it tips (the pull-up reads high).
+// and rolls off when it tips (the pull-up reads high). With a gyro board
+// (imu.h) it tips with that instead, and the liquid leans as the screen does.
 #include "shots.h"
 #include <stdlib.h>
 #include "board.h"
@@ -9,6 +10,7 @@
 #include "esp_log.h"
 #include "esp_random.h"
 #include "esp_timer.h"
+#include "imu.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
@@ -48,6 +50,10 @@ static volatile int s_request_turn = -1;
 static volatile bool s_report;
 
 static int s_timed_level = -1; // the groggy level the frame time was last logged for
+
+static bool s_gyro;         // tipping comes from the gyro board, not the switch
+static bool s_gyro_tipped;  // what it reads, with some give (imu_tipped)
+static int s_gyro_misses;   // readings in a row it didn't answer
 
 static bool s_tipped;      // the switch's settled state
 static bool s_reading;     // its last reading, and since when
@@ -118,7 +124,30 @@ static void log_look(void)
 
 static bool tipped_now(void)
 {
+    if (s_gyro) {
+        return s_gyro_tipped;
+    }
     return gpio_get_level(BOARD_PIN_TILT) == 1;
+}
+
+#define GYRO_LOST 30 // readings in a row (a second) before it says so
+
+// Reads the gyro board, once a frame: tipped or not, and how far the liquid leans.
+static void read_gyro(void)
+{
+    imu_tilt_t t;
+    if (!imu_tilt_now(s_shots->turn, &t)) {
+        if (++s_gyro_misses == GYRO_LOST) {
+            ESP_LOGW(TAG, "the gyro board stopped answering: check its wires");
+        }
+        return;
+    }
+    if (s_gyro_misses >= GYRO_LOST) {
+        ESP_LOGI(TAG, "the gyro board answers again");
+    }
+    s_gyro_misses = 0;
+    s_gyro_tipped = imu_tipped(t.angle, s_gyro_tipped);
+    shots_set_lean(s_shots, t.lean);
 }
 
 // Sends bands to the screen from the other core, so the next band is worked
@@ -236,12 +265,19 @@ esp_err_t shots_open(const esp_partition_t *part, uint32_t offset, uint32_t leng
     shots_init(s_shots, count, esp_random(), drink, turn);
     save();
 
-    gpio_config_t tilt = {
-        .pin_bit_mask = 1ULL << BOARD_PIN_TILT,
-        .mode = GPIO_MODE_INPUT,
-        .pull_up_en = GPIO_PULLUP_ENABLE,
-    };
-    gpio_config(&tilt);
+    s_gyro = imu_ready();
+    s_gyro_tipped = false;
+    s_gyro_misses = 0;
+    if (s_gyro) {
+        read_gyro();
+    } else {
+        gpio_config_t tilt = {
+            .pin_bit_mask = 1ULL << BOARD_PIN_TILT,
+            .mode = GPIO_MODE_INPUT,
+            .pull_up_en = GPIO_PULLUP_ENABLE,
+        };
+        gpio_config(&tilt);
+    }
     // Already tipped at the start (or no switch wired, which reads the same)
     // doesn't count.
     s_tipped = s_reading = tipped_now();
@@ -251,7 +287,9 @@ esp_err_t shots_open(const esp_partition_t *part, uint32_t offset, uint32_t leng
     s_timed_level = -1;
     log_count("");
     log_look();
-    if (s_tipped) {
+    if (s_gyro) {
+        ESP_LOGI(TAG, "tips read from the gyro board%s", s_tipped ? ": tipped now, so it counts once it has stood upright" : "");
+    } else if (s_tipped) {
         ESP_LOGI(TAG, "tilt switch (GPIO %d) reads tipped, or isn't wired: it counts once it has stood upright",
                  BOARD_PIN_TILT);
     }
@@ -283,7 +321,7 @@ static void read_tilt(int64_t now)
     } else if (held_ms >= UPRIGHT_MS) {
         s_tipped = false;
         shots_set_tilt(s_shots, false);
-        ESP_LOGI(TAG, "tilt switch upright: the next tip counts");
+        ESP_LOGI(TAG, "%s upright: the next tip counts", s_gyro ? "gyro board" : "tilt switch");
     }
 }
 
@@ -359,9 +397,17 @@ esp_err_t shots_next(uint32_t *delay_ms)
         s_report = false;
         log_count("");
         log_look();
-        // To check the wiring: low while the ball closes the switch (standing up).
-        ESP_LOGI(TAG, "tilt switch (GPIO %d) reads %s now", BOARD_PIN_TILT,
-                 tipped_now() ? "tipped (open)" : "upright (closed)");
+        imu_tilt_t t;
+        if (s_gyro && imu_tilt_now(s_shots->turn, &t)) {
+            ESP_LOGI(TAG, "gyro board reads %d deg from upright: %s now", t.angle, s_gyro_tipped ? "tipped" : "upright");
+        } else if (!s_gyro) {
+            // To check the wiring: low while the ball closes the switch (standing up).
+            ESP_LOGI(TAG, "tilt switch (GPIO %d) reads %s now", BOARD_PIN_TILT,
+                     tipped_now() ? "tipped (open)" : "upright (closed)");
+        }
+    }
+    if (s_gyro) {
+        read_gyro();
     }
     read_tilt(now);
     shots_advance(s_shots, (uint32_t)((now - s_start_us) / 1000));

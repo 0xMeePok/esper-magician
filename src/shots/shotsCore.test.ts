@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * The preview and the screen agree on the shot counter. These tests compile the player's own C
- * (firmware/main/shots_core.c) on this computer, play the same tilts, counts, drinks and turns
+ * (firmware/main/shots_core.c) on this computer, play the same tilts, gyro leans, counts, drinks and turns
  * through it and through shotsCore.ts, and check every pixel of every frame matches, on the
  * screen's own rows. The turn is checked with the Text page's orientation maths, so "sideways"
  * means the same on both pages. Skipped where there is no C compiler.
@@ -14,6 +14,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { apply, orientationMatrix } from '../text/geometry.ts'
 import {
   advanceShots,
+  leanShots,
   newShots,
   packShots,
   parseShots,
@@ -68,6 +69,7 @@ function playTs(count: number, seed: number, drink: number, turn: Turn, steps: s
   for (const step of steps) {
     if (step[0] === 'a') advanceShots(s, Number(step.slice(1)))
     else if (step[0] === 't') counted += tiltShots(s, step[1] === '1') ? 1 : 0
+    else if (step[0] === 'g') leanShots(s, Number(step.slice(1)))
     else if (step[0] === 's') setShotsCount(s, Number(step.slice(1)))
     else if (step[0] === 'l') setShotsLook(s, Number(step[1]), Number(step[2]) as Turn)
     else if (step === 'f') chunks.push(onScreen(s))
@@ -110,6 +112,9 @@ const PLAYS: { name: string; count: number; seed: number; drink: number; turn: T
   { name: 'cognac the other way', count: 5, seed: 8, drink: 2, turn: 3, steps: ['a900', 'f', 't1', 'a1200', 'f', 's12', 'a2000', 'f'] },
   { name: 'changing drink and turn', count: 3, seed: 5, drink: 0, turn: 0, steps: ['a600', 'f', 'l31', 'a1400', 'f', 'l12', 'a2000', 't1', 'a2300', 'f', 'l23', 'a3000', 'f'] },
   { name: 'long run', count: 6, seed: 12345, drink: 3, turn: 1, steps: ['a20000', 'f', 'a40000', 'f'] },
+  // A gyro leans it part way, then tips it to the low side, then the other way.
+  { name: 'leaning with a gyro', count: 2, seed: 31, drink: 0, turn: 0, steps: ['g90', 'a900', 'f', 'g-180', 'a1700', 'f', 'g-256', 't1', 'a2000', 'f', 't0', 'g40', 'a2800', 'f', 'g256', 't1', 'a3100', 'f'] },
+  { name: 'leaning sideways', count: 7, seed: 4, drink: 1, turn: 3, steps: ['g-120', 'a1200', 'f', 'g300', 't1', 'a1500', 'f', 't0', 'g0', 'a2400', 'f'] },
 ]
 
 describe.skipIf(!hasCompiler)('the preview draws what the screen draws', () => {
@@ -140,6 +145,27 @@ describe('the shot counter', () => {
     expect(s.count).toBe(999)
     setShotsCount(s, -4)
     expect(s.count).toBe(0)
+  })
+
+  it('runs to the side a gyro says is lower, and leans with it short of a tip', () => {
+    const left = newShots(0, 1)
+    leanShots(left, -40)
+    tiltShots(left, true)
+    expect(left.tilt).toBe(-1)
+    const right = newShots(0, 1)
+    leanShots(right, 900) // kept to a tip's worth
+    expect(right.lean).toBe(256)
+    tiltShots(right, true)
+    expect(right.tilt).toBe(1)
+    // Leaning right, the liquid settles lower on the left than leaning left does.
+    const settled = (lean: number) => {
+      const s = newShots(0, 1)
+      leanShots(s, lean)
+      advanceShots(s, 3000)
+      return s.h[0]!
+    }
+    expect(settled(200)).toBeLessThan(settled(0))
+    expect(settled(0)).toBeLessThan(settled(-200))
   })
 
   it('stands sideways as a wide glass, and keeps the count when turned or poured another drink', () => {

@@ -3,6 +3,7 @@
 //   shots drink N  pour another drink (0 beer, 1 tequila, 2 cognac, 3 blue cocktail)
 //   shots turn N   stand it another way up (quarter turns, see shots_core.h)
 //   shots?         say the count, drink and way up in the log
+//   imu ...        the gyro board, if there is one (imu.h)
 //   time MS OFF    the time now (milliseconds since 1970, UTC) and the
 //                  clock's minutes ahead of UTC, for the digital clock
 //   link ...       several screens run from this one (link.h)
