@@ -9,6 +9,7 @@
 #include "freertos/task.h"
 #include "sdkconfig.h"
 #include "clock.h"
+#include "imu.h"
 #include "shots.h"
 #if CONFIG_ESPER_LINK
 #include "link.h"
@@ -32,6 +33,10 @@ static void run(const char *line)
         if (end && end != line + 5 && ms > 0) {
             clock_set_time(ms, atoi(end));
         }
+        return;
+    }
+    if (strncmp(line, "imu", 3) == 0 && (line[3] == ' ' || line[3] == '?' || line[3] == '\0')) {
+        imu_serial_line(line);
         return;
     }
     if (strncmp(line, "shots", 5) != 0) {

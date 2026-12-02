@@ -234,6 +234,8 @@ export type Shots = {
   turn: Turn
   /** The gentle lean it rocks with between tips. */
   rock: number
+  /** From a gyro: how far it leans and which side is lower, in 1/256 of a tip (-256 left .. 256 right); 0 without one. */
+  lean: number
 }
 
 // ---- The payload ----
@@ -284,7 +286,8 @@ export const shotsWidth = (s: Shots) => layout(s).w
 export const shotsHeight = (s: Shots) => layout(s).h
 
 const surface = (s: Shots, x: number) => layout(s).rest - (s.h[x >> 1]! >> 8)
-const target = (s: Shots, l: Layout, i: number) => (s.tilt * l.slope + s.rock) * (2 * i - (l.cols - 1))
+const target = (s: Shots, l: Layout, i: number) =>
+  ((s.tilt ? s.tilt * l.slope : (s.lean * l.slope) >> 8) + s.rock) * (2 * i - (l.cols - 1))
 
 function spawnDrop(s: Shots, col: number) {
   const d = s.drops.find((drop) => !drop.alive)
@@ -326,6 +329,7 @@ export function newShots(count: number, seed: number, drink = 0, turn: Turn = 0)
     drink: clampTo(drink, 0, DRINKS.length - 1),
     turn: (turn & 3) as Turn,
     rock: 0,
+    lean: 0,
   }
   pour(s)
   return s
@@ -418,7 +422,7 @@ export function advanceShots(s: Shots, tMs: number) {
   while (s.tMs + SHOTS_STEP_MS <= tMs) step(s)
 }
 
-/** The tilt switch tipped (true) or came back upright. True when it counted one. */
+/** The tilt switch tipped (true) or came back upright. True when it counted one. It runs to the lower side when a gyro says which. */
 export function tiltShots(s: Shots, tilted: boolean): boolean {
   if (!tilted) {
     s.tilt = 0
@@ -426,13 +430,18 @@ export function tiltShots(s: Shots, tilted: boolean): boolean {
   }
   if (s.tilt) return false
   const l = layout(s)
-  const dir = rnd(s, 2) ? 1 : -1
+  const dir = s.lean > 0 ? 1 : s.lean < 0 ? -1 : rnd(s, 2) ? 1 : -1
   s.tilt = dir
   for (let i = 0; i < l.cols; i++) s.v[i] = s.v[i]! + dir * l.push * (2 * i - (l.cols - 1))
   for (let k = 0; k < 8; k++) spawnDrop(s, dir > 0 ? l.cols - 1 : 0)
   if (s.count < SHOTS_MAX) s.count++
   s.flashUntil = s.tMs + SHOTS_FLASH_MS
   return true
+}
+
+/** From a gyro, every frame: how far it leans short of a tip (-256 left side lower .. 256 right side lower). */
+export function leanShots(s: Shots, lean: number) {
+  s.lean = clampTo(Math.trunc(lean), -256, 256)
 }
 
 export function setShotsCount(s: Shots, count: number) {

@@ -44,6 +44,19 @@
 // The internal pull-up holds it high once the ball rolls off: tipped.
 #define BOARD_PIN_TILT      GPIO_NUM_19
 
+// A gyro board on I2C instead, if one is wired (imu.h): an MPU-9250, 6500 or
+// 9255 board, or an MPU-6050. ADO to GND (address 0x68), NCS to 3.3 V, FSYNC to
+// GND. GPIO 21 and 22, the usual I2C pins, already drive the screen.
+#if CONFIG_ESPER_BOARD_DEVKIT_30
+// On a breadboard only the 30-pin board's top row is free. GPIO 5 and 15 are
+// boot pins, but they rest high (pulled up), just as I2C lines do.
+#define BOARD_PIN_IMU_SDA   GPIO_NUM_5
+#define BOARD_PIN_IMU_SCL   GPIO_NUM_15
+#else
+#define BOARD_PIN_IMU_SDA   GPIO_NUM_16
+#define BOARD_PIN_IMU_SCL   GPIO_NUM_17
+#endif
+
 // Portrait, with the screen's pins along the bottom edge.
 #define BOARD_LCD_WIDTH     170
 #define BOARD_LCD_HEIGHT    320

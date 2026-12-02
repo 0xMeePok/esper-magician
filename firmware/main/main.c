@@ -20,6 +20,7 @@
 #include "esp_check.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
+#include "imu.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "media.h"
@@ -82,6 +83,7 @@ static wake_t wait_until(TickType_t due)
         if (left == 0 || left > portMAX_DELAY / 2) { // reached, or already past
             return WAKE_TIMEOUT;
         }
+        imu_poll(); // nothing is drawing now
         TickType_t step = pdMS_TO_TICKS(POLL_MS) ?: 1;
         vTaskDelay(left < step ? left : step);
     }
@@ -135,6 +137,7 @@ void app_main(void)
 
     ESP_ERROR_CHECK(screen_init());
     button_init();
+    imu_start(); // before the shot counter opens: it tips with the gyro board if there is one
     ESP_ERROR_CHECK(media_init());
     ESP_LOGI(TAG, "%s %s on a %dx%d screen", ESPER_FIRMWARE_NAME, ESPER_FIRMWARE_VERSION,
              BOARD_LCD_WIDTH, BOARD_LCD_HEIGHT);

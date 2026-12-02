@@ -63,6 +63,8 @@ typedef struct {
     int drink;
     int turn;
     int32_t rock;         // the gentle lean it rocks with between tips
+    int32_t lean;         // from a gyro: how far it leans and which side is lower, in
+                          // 1/256 of a tip (-256 left .. 256 right); 0 without one
 } shots_t;
 
 // The count a payload starts from (and its drink and turn), or -1 if it isn't
@@ -87,8 +89,14 @@ int shots_level(int count);
 void shots_advance(shots_t *s, uint32_t t_ms);
 
 // The tilt switch tipped (true) or came back upright (false). Tipping counts
-// one, flashes the number and throws the liquid to a side. True when it counted.
+// one, flashes the number and throws the liquid to a side: the side that's
+// lower when a gyro says (shots_set_lean), otherwise either. True when it counted.
 bool shots_set_tilt(shots_t *s, bool tilted);
+
+// From a gyro, every frame: how far the screen leans short of a tip, so the
+// liquid leans with it. -256 (left side lower) .. 256 (right side lower), where
+// 256 leans as far as a tip does.
+void shots_set_lean(shots_t *s, int lean);
 
 // Sets the count (kept to 0..999) and flashes it.
 void shots_set_count(shots_t *s, int count);
