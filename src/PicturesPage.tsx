@@ -26,25 +26,33 @@ import { busy as flashBusy, useFlash } from './flash/useFlash.ts'
 import { mediaBudget } from './flashLayout.ts'
 import { useScreenContent } from './useScreenContent.ts'
 
-/**
- * Pictures (your own uploads, cropped and compressed) or Screens (the ready-made clock and
- * callout): previewed on the screen and sent to it the same way, each on its own page.
- */
-export default function PicturesPage({ page = 'pictures' }: { page?: 'pictures' | 'screens' }) {
+type PictureScreen = 'pictures' | 'screens'
+
+export default function PicturesPage({ page = 'pictures' }: { page?: PictureScreen }) {
+  const content = useScreenContent()
+  return <PicturesTab key={page} page={page} content={content} />
+}
+
+function PicturesTab({
+  page,
+  content,
+}: {
+  page: PictureScreen
+  content: ReturnType<typeof useScreenContent>
+}) {
   const screens = page === 'screens'
   const nothing = screens ? FLASH_COPY.nothingScreen : FLASH_COPY.nothing
   const screenId = SCREEN_ID
   const screen = SCREEN
-  const content = useScreenContent()
   const turn = useExampleTurn()
   const [editing, setEditing] = useState(false)
   const cropButtonRef = useRef<HTMLButtonElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const returnFocus = useRef(false)
   const current = content.current
-  const compression = useCompression(current, screenId, content.chooseCompression)
+  const compression = useCompression(screens ? null : current, screenId, content.chooseCompression)
   const showOriginal = compression.state.visible && compression.state.showingOriginal
-  const editorOpen = editing && current !== null
+  const editorOpen = !screens && editing && current !== null
   const asset = content.assetFor(screenId)
   const flashBlocked = !asset ? nothing : null
   const selected = assetIdentity(asset, content.selectedId)
