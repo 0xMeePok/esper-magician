@@ -88,6 +88,18 @@ describe('checkBoardLog', () => {
     expect(checks.backlight).toMatchObject({ label: 'Backlight pin set high (GPIO 17)', status: 'ok' })
   })
 
+  it('reads which board it was built for, from players with and without a button', () => {
+    const built = (line: string) => checkBoardLog([board(line)], { board: 'devkit-30' } as Parameters<typeof checkBoardLog>[1]).find((check) => check.id === 'board')
+    expect(built('I (413) esper: board devkit-30: 1.9-inch ST7789 on an ESP32 DevKit 30-pin, BLK GPIO 17')).toMatchObject({
+      status: 'ok',
+      detail: 'devkit-30: backlight on GPIO 17',
+    })
+    expect(built('I (413) esper: board devkit-30: 1.9-inch ST7789 on an ESP32 DevKit 30-pin, BLK GPIO 17, button GPIO 16')).toMatchObject({
+      status: 'ok',
+      detail: 'devkit-30: backlight on GPIO 17',
+    })
+  })
+
   it('compares the CRC with what was sent', () => {
     const lines = [board('I (520) media: GIF, 100 bytes, CRC 0x0000abcd OK')]
     expect(checkBoardLog(lines, { board: null, crc32: 0xabcd, length: 100 })[2]?.status).toBe('ok')

@@ -5,8 +5,8 @@ project for the ESPER screen: a 1.9-inch ST7789 (170×320, portrait) wired to an
 ESP32 DevKit, either the 38-pin one (ESP32-WROOM-32E, CP2102 USB-serial) or the
 30-pin USB-C one (ESP32-WROOM, CH340C USB-serial). Both have 4 MB of flash.
 
-The two boards put the screen's backlight (BLK) and the button on different
-pins, so each gets its own build. Firmware for the wrong board never switches
+The two boards put the screen's backlight (BLK) and the gyro board on
+different pins, so each gets its own build. Firmware for the wrong board never switches
 the backlight on, and the screen looks dead. The website asks which board you
 have before installing, and the screen prints its board in its boot log.
 
@@ -70,10 +70,12 @@ gyro board. The website's Forehead page sends decks of words (three built in,
 and any the person makes) with a round length and which way the screen is
 held. Held sideways on a forehead, facing out, it shows a word for friends to
 describe; tipped face down past 45° it counts the word got, face up past 45°
-a pass, and it has to come back within 20° before the next. The button picks
-a deck between rounds and passes during one; held upright to the forehead for
-1.2 s it counts down 3, 2, 1. When the time's up it shows the score, and the
-words got and passed, a page every 3 s. Words are drawn in the same 5 x 7 dot
+a pass, and it has to come back within 20° before the next. Between rounds,
+tilting it 35° left or right in its own plane (like a steering wheel) picks
+the deck before or after, and held level and steady for 2 s it counts down
+3, 2, 1. When the time's up it shows the score, and the words got and passed,
+a page every 3 s; a tilt goes back to the decks. It all comes from the gyro:
+the board has no button. Words are drawn in the same 5 x 7 dot
 font as the clock: capitals, digits and `! ' & ? , . : - + / ( ) "`. The log
 says what happens ("guess: got ELEPHANT (got 3, passed 1)", "guess: round
 over: got 7, passed 3").
@@ -88,9 +90,8 @@ is (about 108 KB). A design can also dim the screen: the backlight pin is
 driven with PWM (10 kHz), and pictures and the test card go back to full.
 
 Before anything has been sent, or if what's stored is damaged, the screen shows
-a colour test card. The button (GPIO 33, or 16 on the 30-pin board) switches between the picture and the
-test card. If several pictures are stored one after another (see below), the
-button steps through them instead.
+a colour test card. If several pictures are stored one after another (see
+below), each shows for 15 s, then the next.
 
 You don't need any of this to use the screen: the website builds nothing and
 installs the copy in `public/firmware/esper-1.9/`. This folder is for changing
@@ -111,13 +112,6 @@ connect its VCC to 5V.
 | BLK | GPIO 32 (38-pin) or GPIO 17 (30-pin) |
 | VCC | 3V3 |
 | GND | GND |
-
-Plus a push button between **GPIO 33** (38-pin) or **GPIO 16** (30-pin) and
-**GND**. No resistor is needed, because the firmware turns on the pin's
-built-in pull-up. Each press goes in the log ("button pressed"), and
-`button ?` over USB says whether the pin reads pressed right now, to check the
-wiring: hold the button and ask. The 30-pin breadboard wiring is in `wiring-30pin-breadboard.png`
-at the top of the repo.
 
 For the shot counter, a **gyro board**: an MPU-9250, 6500 or 9255 board
 (GY-9250), or an MPU-6050 one, on I2C. The player looks for it at start-up and
@@ -154,9 +148,10 @@ EDA, ECL and INT stay empty. The board has its own regulator and pull-ups, so
 nothing else is needed. Lay it with its pins along the same edge as the
 screen's, as in the wiring pictures: that's how the player tells its sides and
 its top apart. `imu ?` over USB says what it reads, and how far it's tipped the
-way that counts in each placement. The 38-pin breadboard wiring with the button
-and the gyro board is in `wiring-38pin-button-gyro.png` at the top of the repo,
-and the 30-pin one in `wiring-30pin-button-gyro.png`.
+way that counts in each placement. The breadboard wiring with the screen and
+the gyro board is in `wiring-30pin-gyro.png` (30-pin) and `wiring-38pin-gyro.png`
+(38-pin) at the top of the repo. There's no button: everything comes from the
+gyro.
 
 Go by the labels printed on your screen. If its pins are in a different order,
 move the wires to match the labels, not the positions. The pins live in
@@ -196,7 +191,7 @@ flag (a 640 KB factory app, ASH-33). It is not used yet.
 
 ```
 main/
-├── main.c           start-up, the main loop, the GPIO 33 button
+├── main.c           start-up, the main loop, a playlist's pictures in turn
 ├── board.h          pins
 ├── screen.c         ST7789 set-up and drawing (esp_lcd, double-buffered DMA)
 ├── media.c          the media partition: check, draw, receive; GIF frames worked out a frame ahead
@@ -209,9 +204,9 @@ main/
 ├── imu_core.c       how far it's tipped, which way, and whether that's a shot where it's placed (plain C, tested on a computer)
 ├── clock.c          the digital clock on the screen: keeps time once told it, redraws only what changes
 ├── clock_core.c     the clock's face and calendar (plain C, tested on a computer)
-├── guess_screen.c   Forehead, the guessing game, on the screen: the gyro and the button for it, redrawn when it changes
+├── guess_screen.c   Forehead, the guessing game, on the screen: the gyro for it, redrawn when it changes
 ├── guess_core.c     the game's rules, its gestures and its picture (plain C, tested on a computer)
-├── serial_cmd.c     "shots N", "shots drink N", "shots turn N", "shots place N", "shots?", "imu ?", "button ?" and "time MS OFFSET" from the website over USB
+├── serial_cmd.c     "shots N", "shots drink N", "shots turn N", "shots place N", "shots?", "imu ?" and "time MS OFFSET" from the website over USB
 ├── gif_decoder.c    streaming GIF decoder (plain C, tested on a computer)
 ├── network.c        Wi-Fi station, setup hotspot, mDNS name esper-xxxxxx.local, Improv over USB
 ├── dns.c            answers every name with the screen while the setup hotspot is on
@@ -258,8 +253,9 @@ python tools/make_media.py picture.jpg media.bin
 python -m esptool --chip esp32 write_flash 0x1D0000 media.bin
 ```
 
-Give it several pictures to store them all; the button then steps through them
-in that order (firmware 1.5.0 and newer; older players show only the first).
+Give it several pictures to store them all; each then shows for 15 s, in that
+order (firmware 1.14.0 and newer; from 1.5.0 a button stepped through them, and
+older players show only the first).
 Each header except the last says "NEXT" at byte 0x14, and the next picture
 starts at the following 4 KB boundary. Sending a picture from the website
 replaces the whole set with that one picture.
@@ -296,7 +292,7 @@ them under "Your screen's serial output", or use any serial monitor:
 
 ```
 I (…) esper: ESPER player 1.1.0 on a 170x320 screen
-I (…) esper: board devkit-30: 1.9-inch ST7789 on an ESP32 DevKit 30-pin, BLK GPIO 17, button GPIO 16
+I (…) esper: board devkit-30: 1.9-inch ST7789 on an ESP32 DevKit 30-pin, BLK GPIO 17
 I (…) media: JPEG, 23456 bytes, CRC 0x1a2b3c4d OK
 I (…) media: drew JPEG 170x320 at (0,0)
 I (…) esper: backlight on: showing the picture
@@ -321,9 +317,10 @@ and runs them on exactly what the website produces.
 
 ## If the picture looks wrong
 
-Press the button (GPIO 33, or 16 on the 30-pin board) to see the test card: seven bars (white, yellow,
-cyan, green, magenta, red, blue), a grey ramp, a white triangle in the top-left
-corner, and a thin white frame round the edge. Then run `idf.py menuconfig`,
+The test card shows when nothing usable is stored (install the player over USB
+without sending anything to see it): seven bars (white, yellow, cyan, green,
+magenta, red, blue), a grey ramp, a white triangle in the top-left corner, and
+a thin white frame round the edge. Then run `idf.py menuconfig`,
 open **ESPER screen**, change one setting, and build and flash again.
 
 | What you see | Setting |

@@ -23,7 +23,7 @@
 //   0x0018  ...                    0xFF up to 0x1000
 //   0x1000  payload                the JPEG or GIF file, or the design
 //
-// Several images in a row make a playlist; the button steps through them.
+// Several images in a row make a playlist; each shows for 15 s, then the next.
 #pragma once
 
 #include <stddef.h>

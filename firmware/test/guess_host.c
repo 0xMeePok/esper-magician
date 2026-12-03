@@ -2,9 +2,9 @@
 //
 //   guess_host PAYLOAD OUT.raw SEED STEP...
 //
-// Each STEP is "t<ms>:<facing>" (the game moves on to that time, the screen
-// facing that many degrees up or down; "n" for no reading), "b<ms>" (the button
-// at that time), or "f<ms>" (draw the whole picture at that time, 320 x 170
+// Each STEP is "t<ms>:<facing>[,<tilt>]" (the game moves on to that time, the
+// screen facing that many degrees up or down, "n" for no reading, and tilted
+// that many degrees, + right side lower), or "f<ms>" (draw the whole picture at that time, 320 x 170
 // little-endian RGB565, and add it to OUT.raw). Prints the end state as JSON.
 #include <stdio.h>
 #include <stdlib.h>
@@ -42,13 +42,11 @@ int main(int argc, char **argv)
         switch (step[0]) {
         case 't': {
             const char *colon = strchr(step, ':');
+            const char *comma = strchr(step, ',');
             int facing = !colon || colon[1] == 'n' ? GUESS_NO_FACING : atoi(colon + 1);
-            guess_tick(&g, at, facing);
+            guess_tick(&g, at, facing, comma ? atoi(comma + 1) : 0);
             break;
         }
-        case 'b':
-            guess_button(&g, at);
-            break;
         case 'f':
             guess_render(&g, at, 0, GUESS_H, frame, GUESS_W, 1);
             for (int k = 0; k < GUESS_W * GUESS_H; k++) {

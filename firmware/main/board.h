@@ -24,21 +24,14 @@
 #define BOARD_LCD_PIN_CS    GPIO_NUM_22 // screen CS
 #define BOARD_LCD_PIN_DC    GPIO_NUM_21 // screen DC
 #define BOARD_LCD_PIN_RST   GPIO_NUM_4  // screen RES
-// On the 30-pin board GPIO 32 and 33 sit under the board on a breadboard, so
-// the backlight and button move to GPIO 17 and 16.
+// On the 30-pin board GPIO 32 sits under the board on a breadboard, so the
+// backlight moves to GPIO 17.
 #if CONFIG_ESPER_BOARD_DEVKIT_30
 #define BOARD_LCD_PIN_BL    GPIO_NUM_17 // screen BLK, high = on
 #else
 #define BOARD_LCD_PIN_BL    GPIO_NUM_32 // screen BLK, high = on
 #endif
 
-// Push button between the button pin and GND. The internal pull-up holds it high.
-#define BOARD_HAS_BUTTON    1
-#if CONFIG_ESPER_BOARD_DEVKIT_30
-#define BOARD_PIN_BUTTON    GPIO_NUM_16
-#else
-#define BOARD_PIN_BUTTON    GPIO_NUM_33
-#endif
 
 // The shot counter's gyro board on I2C (imu.h): an MPU-9250, 6500 or
 // 9255 board, or an MPU-6050. ADO to GND (address 0x68), NCS to 3.3 V, FSYNC to
