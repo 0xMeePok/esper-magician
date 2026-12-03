@@ -1,6 +1,6 @@
 /**
  * Little pixel-art scenes for the Shots page's placement picker: the screen (with its ESP32 and gyro
- * board behind it) lying flat, on someone's forehead, and on the left or right side of their head, each
+ * board behind it) lying flat, on her forehead, and on the left or right side of her head, each
  * acting out the one tilt that counts there as a shot. Drawn here, a pixel at a time, so they rotate
  * with crisp pixels.
  */
@@ -21,18 +21,24 @@ const PALETTE: Readonly<Record<string, Rgb>> = {
   a: [246, 166, 35], // beer
   A: [208, 124, 16], // beer, further down
   w: [255, 244, 210], // foam
-  W: [255, 255, 255],
   y: [255, 210, 63], // pins, and the +1
   t: [196, 140, 86], // table top
   T: [150, 102, 58], // table edge
-  h: [244, 200, 162], // skin
-  H: [214, 160, 122], // skin, shaded
-  r: [96, 60, 38], // hair
-  e: [27, 31, 42], // eye
-  m: [200, 84, 80], // mouth
-  p: [240, 156, 150], // cheek
-  x: [64, 66, 78], // strap
-  S: [92, 128, 176], // shirt
+  r: [22, 18, 26], // black hair
+  R: [70, 58, 86], // its sheen
+  h: [244, 226, 222], // pale skin
+  H: [214, 190, 192], // skin, shaded: cheekbones and jaw
+  p: [236, 196, 200], // blush, high on the cheekbone
+  e: [10, 8, 14], // eyeliner
+  g: [18, 14, 22], // black eye
+  W: [236, 232, 240], // the white of the eye
+  l: [96, 24, 52], // plum lips
+  L: [140, 44, 82], // their highlight
+  c: [12, 10, 16], // choker
+  z: [200, 204, 214], // silver: hairclip, earring
+  Z: [130, 134, 150], // silver, shaded
+  S: [30, 26, 36], // black top
+  P: [84, 54, 104], // its purple neckline
 }
 
 const SKY_TOP: Rgb = [236, 232, 248]
@@ -41,58 +47,60 @@ const SKY_BOTTOM: Rgb = [218, 212, 238]
 // Edge on, standing up, the screen facing right.
 const DEVICE_SIDE = ['kkk', ...Array<string>(12).fill('dba'), 'kkk'] as const
 
-// A head in profile facing right, the screen on a band across its forehead.
+// Her head in profile facing right: a black wolf cut with a choppy fringe and shaggy layers past the
+// jaw, fox eyes in thick winged liner, high cheekbones, plum lips and a choker. The screen sits edge on
+// against her forehead, held by a hairclip in the fringe.
 const HEAD = [
-  '......rrrrr.......',
-  '....rrrrrrrrr.....',
-  '...rrrrrrrrrrr....',
-  '..rrrrrrrrrrrrr...',
-  '..rrrrrrrrrrrrrdba',
-  '.rrrrrrrrrrhhhhdba',
-  '.xxxxxxxxxxxxxxdba',
-  '.rrrrrrhhhhhhhhdba',
-  '.rrrrrhhhhhhhhhdba',
-  '.rrrrhhhhhhhhhhdba',
-  '.rrrrhhhhhhhhhhkkk',
-  '.rrrHhhhhhhhehhh..',
-  '.rrrHHhhhhhhhhhhh.',
-  '..rrHhhhhhhhhhhhhh',
-  '..rrhhhhhhhhpphhh.',
-  '...rhhhhhhhhhhmm..',
-  '....hhhhhhhhhhhh..',
-  '.....hhhhhhhhhh...',
-  '......hhhhhhh.....',
-  '......hhhhh.......',
+  '....rrrrrrr.......',
+  '..rrrrrRRrrrr.....',
+  '.rrrrRRrrrrrrr....',
+  '.rrrRrrrrrrrrzzz..',
+  'rrrrrrrrrrrrrZrdba',
+  'rrrrrrRrrrrrrrrdba',
+  'rrrrrRrrrrrrrrrdba',
+  'rrrrrrrrrrrrrrrdba',
+  'rrrrrrrrrhrrrhrdba',
+  'rrrrrrrhhehhhhhdba',
+  'rrrrrrhhhheeeeekkk',
+  'rrrrrHhhhhheWgehh.',
+  '.rrrrHHhhhhhphhhh.',
+  'rrrrrHHhhhhpphhhhh',
+  'rrrrrhhHHhhhhhhhH.',
+  '.rrrr.hhhhhhhhhlL.',
+  '.rrrr.hhhhhhhhll..',
+  'rrr...hhhhhhhhh...',
+  'rrr...hhhhhhHH....',
+  '.rr...ccccc.......',
   '......hhhhh.......',
 ] as const
 
-// The same head with nothing on its forehead, an ear showing, and a strap round it: the screen goes on
-// over the ear (screenFace), facing whoever's beside you.
+// The same, with nothing on her forehead and a silver earring: the screen is clipped into her hair over
+// the ear (sideHead), facing whoever's beside her.
 const SIDE_HEAD = [
-  '......rrrrr.......',
-  '....rrrrrrrrr.....',
-  '...rrrrrrrrrrr....',
-  '..rrrrrrrrrrrrr...',
-  '..rrrrrrrrrrrrrr..',
-  '.rrrrrrrrrrrhhhh..',
-  '.xxxxxxxxxxxxxxxx.',
-  '.rrrrrrhhhhhhhhhh.',
-  '.rrrrrhhhhhhhhhhh.',
-  '.rrrrhhHHhhhhhhhh.',
-  '.rrrrhHhhHhhhhhhh.',
-  '.rrrHhHhhHhhhehhh.',
-  '.rrrHHhHHhhhhhhhhh',
-  '..rrHhhhhhhhhhhhhh',
-  '..rrhhhhhhhhpphhh.',
-  '...rhhhhhhhhhhmm..',
-  '....hhhhhhhhhhhh..',
-  '.....hhhhhhhhhh...',
-  '......hhhhhhh.....',
-  '......hhhhh.......',
+  '....rrrrrrr.......',
+  '..rrrrrRRrrrr.....',
+  '.rrrrRRrrrrrrr....',
+  '.rrrRrrrrrrrrrr...',
+  'rrrrrrrrrrrrrrrr..',
+  'rrrrrrRrrrrrrrrrr.',
+  'rrrrrRrrrrrrrrrrr.',
+  'rrrrrrrrrrrrrrrrr.',
+  'rrrrrrrrrhrrrhrrh.',
+  'rrrrrrrhhehhhhhhh.',
+  'rrrrrrhhhheeeeehh.',
+  'rrrrrHhhhhheWgehh.',
+  '.rrrrHHhhhhhphhhh.',
+  'rrrrrHHzhhhpphhhhh',
+  'rrrrrhhzHhhhhhhhH.',
+  '.rrrr.hhhhhhhhhlL.',
+  '.rrrr.hhhhhhhhll..',
+  'rrr...hhhhhhhhh...',
+  'rrr...hhhhhhHH....',
+  '.rr...ccccc.......',
   '......hhhhh.......',
 ] as const
 
-const SHOULDERS = ['...SSSSSSSSSSS...', '.SSSSSSSSSSSSSSS.', 'SSSSSSSSSSSSSSSSS'] as const
+const SHOULDERS = ['...SSSSSSSSSSS...', '.SSSSSSPPPSSSSSS.', 'SSSSSSSSSSSSSSSSS'] as const
 
 /**
  * The screen seen face on, small enough to wear: its pins along the edge the turn puts them on, and the
@@ -136,14 +144,19 @@ function overlay(rows: readonly string[], over: readonly string[], x0: number, y
   )
 }
 
-/** A head side on with the screen over its ear, facing the way `facing` says. */
+/** Her head side on with the screen clipped in over her ear, facing the way `facing` says. */
 function sideHead(facing: 'left' | 'right', turn: Turn): string[] {
   const face = screenFace(turn)
   const head = facing === 'right' ? [...SIDE_HEAD] : SIDE_HEAD.map((row) => [...row].reverse().join(''))
   // Over the ear, its middle a little behind the eye.
   const cx = facing === 'right' ? 7 : SIDE_HEAD[0].length - 1 - 7
   const cy = 8
-  return overlay(head, face, cx - Math.floor(face[0]!.length / 2), cy - Math.floor(face.length / 2))
+  const x0 = cx - Math.floor(face[0]!.length / 2)
+  const y0 = cy - Math.floor(face.length / 2)
+  // A hairclip across its top edge, its teeth in her hair.
+  const w = face[0]!.length
+  const clip = ['z'.repeat(w - 3), `Z${'.'.repeat(w - 5)}Z`]
+  return overlay(overlay(head, face, x0, y0), clip, x0 + 1, y0 - 2)
 }
 
 const PLUS = ['.#.', '###', '.#.'] as const
