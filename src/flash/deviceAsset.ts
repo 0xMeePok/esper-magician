@@ -2,7 +2,7 @@ import { compressor, type Compressor } from '../compress/client.ts'
 import type { EncodedResult } from '../compress/gif.ts'
 import type { StrengthId } from '../compress/strengths.ts'
 import type { ScreenCrop, Size } from '../crop.ts'
-import { CLOCK_TYPE, NEAR_TYPE, SCENE_TYPE, SHOTS_TYPE, type MediaKind } from './mediaImage.ts'
+import { CLOCK_TYPE, GUESS_TYPE, NEAR_TYPE, SCENE_TYPE, SHOTS_TYPE, type MediaKind } from './mediaImage.ts'
 
 /**
  * What the screen can show: a baseline JPEG or a GIF, no bigger than the screen, made the same way
@@ -34,6 +34,7 @@ function kindFor(type: string): MediaKind {
   if (type === SHOTS_TYPE) return 'shots'
   if (type === CLOCK_TYPE) return 'clock'
   if (type === NEAR_TYPE) return 'near'
+  if (type === GUESS_TYPE) return 'guess'
   throw new Error(`The screen can't show ${type || 'this file'}.`)
 }
 

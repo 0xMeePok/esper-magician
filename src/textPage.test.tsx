@@ -80,6 +80,7 @@ describe('navbar', () => {
       ['Pictures', '/'],
       ['Text', '/text'],
       ['Shots', '/shots'],
+      ['Forehead', '/forehead'],
       ['Boards', '/boards'],
       ['Proximity', '/proximity'],
     ])

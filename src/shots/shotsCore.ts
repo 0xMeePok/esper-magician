@@ -17,6 +17,8 @@ const WAVE = 120
 const SIM_FOAM = 9
 const GRAVITY = 64
 const ROCK_MS = 3400
+const RISE_K = 6
+const RISE_DAMP = 8
 
 /** The drinks, in the order the screen numbers them. */
 export const DRINKS = [
@@ -51,11 +53,13 @@ type Layout = {
   numCx: number
   numY: number
   band: number
+  /** With a gyro: how far (px) the liquid runs up the glass when its top dips a tip's worth. */
+  rise: number
 }
 
 const LAYOUTS: readonly Layout[] = [
-  { w: 170, h: 320, cols: 85, rest: 160, slope: 165, rock: 22, push: 7, substeps: 2, hMin: -140 * 256, hMax: 120 * 256, glassX: 49, glassY: 14, numCx: 85, numY: 93, band: 80 },
-  { w: 320, h: 170, cols: 160, rest: 85, slope: 72, rock: 10, push: 3, substeps: 3, hMin: -78 * 256, hMax: 72 * 256, glassX: 61, glassY: 11, numCx: 210, numY: 19, band: 40 },
+  { w: 170, h: 320, cols: 85, rest: 160, slope: 165, rock: 22, push: 7, substeps: 2, hMin: -140 * 256, hMax: 120 * 256, glassX: 49, glassY: 14, numCx: 85, numY: 93, band: 80, rise: 110 },
+  { w: 320, h: 170, cols: 160, rest: 85, slope: 72, rock: 10, push: 3, substeps: 3, hMin: -78 * 256, hMax: 72 * 256, glassX: 61, glassY: 11, numCx: 210, numY: 19, band: 40, rise: 55 },
 ]
 
 type Drink = {
@@ -226,7 +230,7 @@ export type Shots = {
   rng: number
   steps: number
   tMs: number
-  /** While tilted, the side the liquid runs to (-1 left, 1 right); 0 upright. */
+  /** While tipped, the way it threw the liquid: -1 left, 1 right, and with a gyro 2 towards the top, -2 the bottom; 0 upright. */
   tilt: number
   count: number
   flashUntil: number
@@ -234,13 +238,25 @@ export type Shots = {
   turn: Turn
   /** The gentle lean it rocks with between tips. */
   rock: number
-  /** From a gyro: how far it leans and which side is lower, in 1/256 of a tip (-256 left .. 256 right); 0 without one. */
+  /** From a gyro: the slope the surface settles at, tan x 256, + when the right side is lower; 0 without one. */
   lean: number
+  /** From a gyro: how far the picture's top has dipped, tan x 256, + when it's lower. */
+  rise: number
+  /** How far the level has risen up the glass (1/256 px), and how fast. */
+  shift: number
+  shiftV: number
+  /** A gyro has said: the liquid follows it. */
+  gyro: boolean
 }
 
 // ---- The payload ----
 
-export type ShotsPayload = { count: number; drink: number; turn: Turn }
+/** Where the screen goes, which says which tilts count as a shot (firmware/main/imu_core.h). */
+export type Place = 0 | 1 | 2 | 3
+export const PLACES = ['flat', 'standing', 'head', 'cup'] as const
+export type PlaceId = (typeof PLACES)[number]
+
+export type ShotsPayload = { count: number; drink: number; turn: Turn; place: Place }
 
 /** What a payload starts the screen on, or null if it isn't a shot counter. */
 export function parseShots(p: Uint8Array): ShotsPayload | null {
@@ -249,11 +265,12 @@ export function parseShots(p: Uint8Array): ShotsPayload | null {
     count: clampTo(p[6]! | (p[7]! << 8), 0, SHOTS_MAX),
     drink: p.length >= 14 ? clampTo(p[12]!, 0, DRINKS.length - 1) : 0,
     turn: (p.length >= 14 ? p[13]! & 3 : 0) as Turn,
+    place: (p.length >= 15 ? clampTo(p[14]!, 0, PLACES.length - 1) : 0) as Place,
   }
 }
 
 /** `sent` (seconds) makes every send new, so the screen starts from this count. */
-export function packShots(count: number, sent = 0, drink = 0, turn: Turn = 0): Uint8Array {
+export function packShots(count: number, sent = 0, drink = 0, turn: Turn = 0, place: Place = 0): Uint8Array {
   const out = new Uint8Array(SHOTS_PAYLOAD_BYTES)
   const view = new DataView(out.buffer)
   out.set([0x53, 0x48, 0x4f, 0x54])
@@ -262,6 +279,7 @@ export function packShots(count: number, sent = 0, drink = 0, turn: Turn = 0): U
   view.setUint32(8, sent >>> 0, true)
   out[12] = clampTo(drink, 0, DRINKS.length - 1)
   out[13] = turn & 3
+  out[14] = clampTo(place, 0, PLACES.length - 1)
   return out
 }
 
@@ -285,14 +303,13 @@ const layout = (s: Shots) => LAYOUTS[s.turn & 1]!
 export const shotsWidth = (s: Shots) => layout(s).w
 export const shotsHeight = (s: Shots) => layout(s).h
 
-const surface = (s: Shots, x: number) => layout(s).rest - (s.h[x >> 1]! >> 8)
-const target = (s: Shots, l: Layout, i: number) =>
-  ((s.tilt ? s.tilt * l.slope : (s.lean * l.slope) >> 8) + s.rock) * (2 * i - (l.cols - 1))
+const surface = (s: Shots, x: number) => layout(s).rest - (s.h[x >> 1]! >> 8) - (s.shift >> 8)
+const target = (s: Shots, l: Layout, i: number) => ((s.gyro ? s.lean : s.tilt * l.slope) + s.rock) * (2 * i - (l.cols - 1))
 
 function spawnDrop(s: Shots, col: number) {
   const d = s.drops.find((drop) => !drop.alive)
   if (!d) return
-  const inward = col === 0 ? 1 : -1
+  const inward = col === 0 ? 1 : col === layout(s).cols - 1 ? -1 : rnd(s, 2) ? 1 : -1
   d.x = (col * 2 + 1) * 256
   d.y = (surface(s, col * 2) - 2) * 256
   d.vx = inward * (128 + rnd(s, 256))
@@ -330,6 +347,10 @@ export function newShots(count: number, seed: number, drink = 0, turn: Turn = 0)
     turn: (turn & 3) as Turn,
     rock: 0,
     lean: 0,
+    rise: 0,
+    shift: 0,
+    shiftV: 0,
+    gyro: false,
   }
   pour(s)
   return s
@@ -376,6 +397,17 @@ function step(s: Shots) {
   const l = layout(s)
   const n = l.cols
   s.rock = (l.rock * SIN[phase(s.tMs, ROCK_MS)]!) >> 8
+  const goal = s.gyro && s.rise > 0 ? l.rise * (s.rise > 256 ? 256 : s.rise) : 0
+  s.shiftV += ((goal - s.shift) * RISE_K) >> 8
+  s.shiftV -= Math.trunc(s.shiftV / RISE_DAMP)
+  s.shift += s.shiftV
+  if (s.shift < 0) {
+    s.shift = 0
+    s.shiftV = 0
+  } else if (s.shift > l.rest * 256) {
+    s.shift = l.rest * 256
+    s.shiftV = 0
+  }
   for (let k = 0; k < l.substeps; k++) substep(s, l)
   let sum = 0
   for (let i = 0; i < n; i++) sum += s.h[i]! - target(s, l, i)
@@ -422,7 +454,7 @@ export function advanceShots(s: Shots, tMs: number) {
   while (s.tMs + SHOTS_STEP_MS <= tMs) step(s)
 }
 
-/** The tilt switch tipped (true) or came back upright. True when it counted one. It runs to the lower side when a gyro says which. */
+/** Tipped (true), as the gyro counts one or the preview's button does, or back upright. True when it counted one. With a gyro it throws the liquid the way it was tipped. */
 export function tiltShots(s: Shots, tilted: boolean): boolean {
   if (!tilted) {
     s.tilt = 0
@@ -430,18 +462,33 @@ export function tiltShots(s: Shots, tilted: boolean): boolean {
   }
   if (s.tilt) return false
   const l = layout(s)
-  const dir = s.lean > 0 ? 1 : s.lean < 0 ? -1 : rnd(s, 2) ? 1 : -1
-  s.tilt = dir
-  for (let i = 0; i < l.cols; i++) s.v[i] = s.v[i]! + dir * l.push * (2 * i - (l.cols - 1))
-  for (let k = 0; k < 8; k++) spawnDrop(s, dir > 0 ? l.cols - 1 : 0)
+  if (s.gyro && Math.abs(s.rise) > Math.abs(s.lean)) {
+    s.tilt = s.rise > 0 ? 2 : -2
+    if (s.rise > 0) s.shiftV += Math.trunc((l.rise * 256) / 12)
+    else {
+      for (let i = 0; i < l.cols; i++) s.v[i] = s.v[i]! + l.push * (Math.abs(2 * i - (l.cols - 1)) - (l.cols >> 1))
+    }
+    for (let k = 0; k < 8; k++) spawnDrop(s, rnd(s, l.cols))
+  } else {
+    const dir = s.lean > 0 ? 1 : s.lean < 0 ? -1 : rnd(s, 2) ? 1 : -1
+    s.tilt = dir
+    for (let i = 0; i < l.cols; i++) s.v[i] = s.v[i]! + dir * l.push * (2 * i - (l.cols - 1))
+    for (let k = 0; k < 8; k++) spawnDrop(s, dir > 0 ? l.cols - 1 : 0)
+  }
   if (s.count < SHOTS_MAX) s.count++
   s.flashUntil = s.tMs + SHOTS_FLASH_MS
   return true
 }
 
-/** From a gyro, every frame: how far it leans short of a tip (-256 left side lower .. 256 right side lower). */
-export function leanShots(s: Shots, lean: number) {
-  s.lean = clampTo(Math.trunc(lean), -256, 256)
+/**
+ * From a gyro, every frame: the slope across the picture the surface settles at (tan x 256, -512..512,
+ * + when the right side is lower), and the same for the picture's top (+ when it's lower: the liquid runs
+ * up the glass). From the first call the liquid follows the gyro.
+ */
+export function leanShots(s: Shots, lean: number, rise = 0) {
+  s.lean = clampTo(Math.trunc(lean), -512, 512)
+  s.rise = clampTo(Math.trunc(rise), -512, 512)
+  s.gyro = true
 }
 
 export function setShotsCount(s: Shots, count: number) {
@@ -475,9 +522,11 @@ function sceneRow(s: Shots, y: number, row: Uint16Array, surf: Int32Array) {
   const l = layout(s)
   const d = DRINK_LOOKS[s.drink]!
   const bg = mix(d.bgTop, d.bgBottom, y, l.h - 1)
-  const top = l.rest - 60
+  const shift = s.shift >> 8
+  const span = l.h - 1 - (l.rest - 60)
+  const top = l.rest - 60 - shift
   const band = y < top ? 0 : ((y - top) >> 3) << 3
-  let liquid = mix(d.top, d.bottom, band, l.h - 1 - top)
+  let liquid = mix(d.top, d.bottom, band > span ? span : band, span)
   if (d.seeThrough) liquid = blend(bg, liquid, 32 - d.seeThrough)
   for (let x = 0; x < l.w; x++) {
     const depth = y - surf[x]!

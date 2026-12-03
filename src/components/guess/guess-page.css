@@ -1,0 +1,140 @@
+/* The Forehead page: the game playing on the left, its decks and round on the right. */
+
+.guess-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.guess-preview__frame {
+  display: block;
+  box-sizing: border-box;
+  width: min(544px, 100%);
+  padding: 12px;
+  background: var(--color-bezel);
+  border-radius: var(--radius-bezel);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 6%) inset, 0 8px 24px rgb(0 0 0 / 18%);
+}
+
+.guess-preview__canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 320 / 170;
+  image-rendering: pixelated;
+}
+
+.guess-preview__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.guess-preview__hint,
+.guess-page__send-note,
+.guess-preview__result {
+  max-width: 48ch;
+  text-align: center;
+}
+
+.guess-preview__result {
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.guess-page__controls {
+  gap: 16px;
+}
+
+.guess-decks,
+.guess-round,
+.guess-how {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--color-ink);
+}
+
+.guess-decks__list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.guess-deck {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+}
+
+.guess-deck__pick {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.guess-deck__name {
+  font-weight: 600;
+}
+
+.guess-deck__words summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--color-muted, inherit);
+}
+
+.guess-deck__words p {
+  margin: 6px 0 0;
+  font-size: 13px;
+  line-height: 19px;
+}
+
+.guess-deck__mine,
+.guess-editor__buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.guess-editor {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.guess-editor input[type='text'],
+.guess-editor textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 15px;
+  line-height: 22px;
+  box-sizing: border-box;
+}
+
+.guess-editor textarea {
+  resize: vertical;
+}
+
+.guess-how__steps {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

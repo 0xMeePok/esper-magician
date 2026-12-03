@@ -193,7 +193,12 @@ void app_main(void)
         now = xTaskGetTickCount();
         drawn_at = hold && now - due < pdMS_TO_TICKS(hold) ? due : now;
         if (wake == WAKE_BUTTON) {
+            ESP_LOGI(TAG, "button pressed");
             media_lock();
+            if (picture && !showing_card && media_button()) {
+                media_unlock(); // the guessing game took it
+                continue;
+            }
             int count = media_count();
             if (count > 1) {
                 // Several pictures stored: step to the next one, round and round.

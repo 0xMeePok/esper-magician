@@ -134,3 +134,72 @@
   font-weight: 600;
   font-variant-numeric: tabular-nums;
 }
+
+.shots-place {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--color-ink);
+}
+
+/* Where it goes: four scenes, each acting out the tilt that counts there. */
+.placement-choice {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.placement-choice__options {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  gap: 10px;
+  margin-top: 6px;
+}
+
+.placement-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border: 1px solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  cursor: pointer;
+}
+
+.placement-option:has(input:checked) {
+  border-color: var(--color-accent);
+  background: var(--color-selected);
+  box-shadow: 0 0 0 1px var(--color-accent);
+}
+
+.placement-option:has(input:focus-visible) {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+.placement-option input {
+  position: absolute;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.placement-option__art {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 48 / 36;
+  border-radius: 4px;
+  image-rendering: pixelated;
+}
+
+.placement-option__label {
+  font-weight: 600;
+}
+
+.placement-option__counts {
+  font-size: 13px;
+  line-height: 18px;
+}

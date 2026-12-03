@@ -14,7 +14,6 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
-#include "nvs.h"
 
 static const char *TAG = "imu";
 
@@ -31,20 +30,16 @@ static const char *TAG = "imu";
 #define TIMEOUT_MS 20
 #define READ_MS 15          // imu_poll reads it at most this often (it makes 100 a second)
 #define STALE_MS 250        // a reading older than this means it stopped answering
-#define UPRIGHT_READINGS 16 // averaged for "imu upright", over about half a second
 
 static i2c_master_bus_handle_t s_bus;
 static i2c_master_dev_handle_t s_dev;
 static uint8_t s_addr;
 static uint8_t s_who;
 
-// What the accelerometer reads standing upright: lying flat, chip up, until set.
-static const int32_t FLAT[3] = {0, 0, IMU_ONE_G};
-static int32_t s_up[3] = {0, 0, IMU_ONE_G};
 // The latest reading, and when it came (0: none yet).
 static imu_sample_t s_latest;
 static int64_t s_latest_us;
-static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED; // s_up and the latest reading
+static portMUX_TYPE s_lock = portMUX_INITIALIZER_UNLOCKED;
 
 static esp_err_t write_reg(uint8_t reg, uint8_t value)
 {
@@ -55,46 +50,6 @@ static esp_err_t write_reg(uint8_t reg, uint8_t value)
 static esp_err_t read_regs(uint8_t reg, uint8_t *out, size_t len)
 {
     return i2c_master_transmit_receive(s_dev, &reg, 1, out, len, TIMEOUT_MS);
-}
-
-static void set_up(const int32_t up[3])
-{
-    taskENTER_CRITICAL(&s_lock);
-    memcpy(s_up, up, sizeof(s_up));
-    taskEXIT_CRITICAL(&s_lock);
-}
-
-static void get_up(int32_t up[3])
-{
-    taskENTER_CRITICAL(&s_lock);
-    memcpy(up, s_up, sizeof(s_up));
-    taskEXIT_CRITICAL(&s_lock);
-}
-
-static void load_up(void)
-{
-    nvs_handle_t nvs;
-    if (nvs_open("imu", NVS_READONLY, &nvs) != ESP_OK) {
-        return;
-    }
-    int32_t up[3];
-    size_t len = sizeof(up);
-    if (nvs_get_blob(nvs, "up", up, &len) == ESP_OK && len == sizeof(up)) {
-        set_up(up);
-    }
-    nvs_close(nvs);
-}
-
-static void save_up(const int32_t up[3])
-{
-    set_up(up);
-    nvs_handle_t nvs;
-    if (nvs_open("imu", NVS_READWRITE, &nvs) != ESP_OK) {
-        return;
-    }
-    nvs_set_blob(nvs, "up", up, 3 * sizeof(int32_t));
-    nvs_commit(nvs);
-    nvs_close(nvs);
 }
 
 static void give_up(void)
@@ -168,7 +123,7 @@ bool imu_start(void)
         }
     }
     if (!s_addr) {
-        ESP_LOGI(TAG, "no gyro board on SDA GPIO %d, SCL GPIO %d: the shot counter uses the tilt switch",
+        ESP_LOGI(TAG, "no gyro board on SDA GPIO %d, SCL GPIO %d: the shot counter can't count tips",
                  BOARD_PIN_IMU_SDA, BOARD_PIN_IMU_SCL);
         give_up();
         return false;
@@ -219,7 +174,6 @@ bool imu_start(void)
         return false;
     }
     keep(regs);
-    load_up();
     ESP_LOGI(TAG, "gyro board: %s (WHO_AM_I 0x%02X) at 0x%02X on SDA GPIO %d, SCL GPIO %d", imu_chip_name(s_who), s_who,
              s_addr, BOARD_PIN_IMU_SDA, BOARD_PIN_IMU_SCL);
     return true;
@@ -243,11 +197,11 @@ bool imu_read(imu_sample_t *out)
     return at && now - at < STALE_MS * 1000LL;
 }
 
-bool imu_tilt_now(int turn, imu_tilt_t *out)
+bool imu_tilt_now(int place, int turn, imu_tilt_t *out)
 {
     imu_sample_t s;
     int32_t up[3];
-    get_up(up);
+    imu_upright(place, turn, up);
     return imu_read(&s) && imu_tilt(s.accel, up, turn, out);
 }
 
@@ -262,9 +216,6 @@ static const char *hundredths(char *buf, size_t size, int32_t counts, int32_t on
 static void report(void)
 {
     imu_sample_t s;
-    imu_tilt_t t;
-    int32_t up[3];
-    get_up(up);
     if (!imu_read(&s)) {
         ESP_LOGW(TAG, "the gyro board at 0x%02X didn't answer: check its wires", s_addr);
         return;
@@ -274,40 +225,16 @@ static void report(void)
              hundredths(ax, sizeof(ax), s.accel[0], IMU_ONE_G), hundredths(ay, sizeof(ay), s.accel[1], IMU_ONE_G),
              hundredths(az, sizeof(az), s.accel[2], IMU_ONE_G), s.gyro[0] * 10 / IMU_TENTH_DPS,
              s.gyro[1] * 10 / IMU_TENTH_DPS, s.gyro[2] * 10 / IMU_TENTH_DPS);
-    if (imu_tilt(s.accel, up, 0, &t)) {
-        ESP_LOGI(TAG, "%d deg from upright (%s): %s", t.angle, t.angle >= IMU_TIP_DEG ? "a tip" : "not a tip",
-                 t.lean > 8 ? "the screen's right side is lower" : t.lean < -8 ? "the screen's left side is lower" : "level side to side");
+    // How far it's tipped the way that counts in each place (the screen upright).
+    int tips[IMU_PLACES];
+    for (int place = 0; place < IMU_PLACES; place++) {
+        int32_t up[3];
+        imu_tilt_t t;
+        imu_upright(place, 0, up);
+        tips[place] = imu_tilt(s.accel, up, 0, &t) ? imu_tip(&t, place) : -1;
     }
-}
-
-static void set_upright(void)
-{
-    int64_t sum[3] = {0};
-    int got = 0;
-    for (int k = 0; k < UPRIGHT_READINGS; k++) {
-        imu_sample_t s;
-        if (imu_read(&s)) {
-            for (int i = 0; i < 3; i++) {
-                sum[i] += s.accel[i];
-            }
-            got++;
-        }
-        vTaskDelay(pdMS_TO_TICKS(2 * READ_MS)); // the main loop's next reading
-    }
-    if (!got) {
-        ESP_LOGW(TAG, "the gyro board didn't answer: upright unchanged");
-        return;
-    }
-    int32_t up[3] = {(int32_t)(sum[0] / got), (int32_t)(sum[1] / got), (int32_t)(sum[2] / got)};
-    imu_tilt_t check;
-    if (!imu_tilt((int16_t[3]){(int16_t)up[0], (int16_t)up[1], (int16_t)up[2]}, FLAT, 0, &check)) {
-        ESP_LOGW(TAG, "that reading is no use (moving?): upright unchanged");
-        return;
-    }
-    save_up(up);
-    char x[12], y[12], z[12];
-    ESP_LOGI(TAG, "upright is now the way it stands: accel x %s, y %s, z %s g", hundredths(x, sizeof(x), up[0], IMU_ONE_G),
-             hundredths(y, sizeof(y), up[1], IMU_ONE_G), hundredths(z, sizeof(z), up[2], IMU_ONE_G));
+    ESP_LOGI(TAG, "tipped the way that counts: lying flat %d deg, standing up %d, on your head %d, on your cup %d",
+             tips[IMU_FLAT], tips[IMU_STANDING], tips[IMU_HEAD], tips[IMU_CUP]);
 }
 
 void imu_serial_line(const char *line)
@@ -322,10 +249,5 @@ void imu_serial_line(const char *line)
     }
     if (*rest == '?' || *rest == '\0') {
         report();
-    } else if (strcmp(rest, "upright") == 0) {
-        set_upright();
-    } else if (strcmp(rest, "flat") == 0) {
-        save_up(FLAT);
-        ESP_LOGI(TAG, "upright is now lying flat, chip up");
     }
 }

@@ -65,6 +65,19 @@ The proximity screen (media kind 6, `main/near_core.h`) shows the board's
 paired boards on a radar and in a list. The "near ..." commands are in
 `main/near.h`.
 
+**Forehead** (media kind 7, `main/guess_core.h`) is a guessing game for the
+gyro board. The website's Forehead page sends decks of words (three built in,
+and any the person makes) with a round length and which way the screen is
+held. Held sideways on a forehead, facing out, it shows a word for friends to
+describe; tipped face down past 45° it counts the word got, face up past 45°
+a pass, and it has to come back within 20° before the next. The button picks
+a deck between rounds and passes during one; held upright to the forehead for
+1.2 s it counts down 3, 2, 1. When the time's up it shows the score, and the
+words got and passed, a page every 3 s. Words are drawn in the same 5 x 7 dot
+font as the clock: capitals, digits and `! ' & ? , . : - + / ( ) "`. The log
+says what happens ("guess: got ELEPHANT (got 3, passed 1)", "guess: round
+over: got 7, passed 3").
+
 A text design from the website's Text page (media kind 3, see
 `main/scene_format.h`) is a background plus up to 32 sprites: pictures with
 see-through edges that the player moves and blinks itself, redrawing only what
@@ -101,23 +114,31 @@ connect its VCC to 5V.
 
 Plus a push button between **GPIO 33** (38-pin) or **GPIO 16** (30-pin) and
 **GND**. No resistor is needed, because the firmware turns on the pin's
-built-in pull-up. The 30-pin breadboard wiring is in `wiring-30pin-breadboard.png`
+built-in pull-up. Each press goes in the log ("button pressed"), and
+`button ?` over USB says whether the pin reads pressed right now, to check the
+wiring: hold the button and ask. The 30-pin breadboard wiring is in `wiring-30pin-breadboard.png`
 at the top of the repo.
 
-For the shot counter, a **ball tilt switch** (SW-520D style) between **GPIO 19**
-and **GND**, either way round, on both boards. Standing up, the ball closes it
-(the pin reads low); tipped, the ball rolls off and the pull-up reads high. A
-tip counts once it has stayed tipped for 60 ms, and the next only after the
-screen has stood up again for 250 ms (and never twice within 0.7 s), since the
-ball rattles as it moves. With no switch wired the pin reads tipped all the
-time, which never counts.
+For the shot counter, a **gyro board**: an MPU-9250, 6500 or 9255 board
+(GY-9250), or an MPU-6050 one, on I2C. The player looks for it at start-up and
+counts tips with it. Which tilt counts depends on where the screen goes, picked
+on the website's Shots page, so everyday moves don't count:
 
-Or a **gyro board** instead of the switch: an MPU-9250, 6500 or 9255 board
-(GY-9250), or an MPU-6050 one, on I2C. The player looks for it at start-up and,
-if it's there, tips with it: 45° from upright is a tip, and back within 30° is
-upright again (the same 60 ms and 250 ms as the switch). It also knows which
-way it tipped, so the drink runs to the side that went down, and the liquid
-leans as you tilt the screen short of a tip.
+| Placement | A shot | Held | Not a shot |
+| --- | --- | --- | --- |
+| Lying flat | tipped any way past 45° | 60 ms | |
+| Standing up (upright or sideways) | tipped left or right past 45° | 60 ms | leaning forward or back |
+| On your head, facing forward | your head back past 45° (the screen facing up) | 0.3 s | nods, turns, leaning sideways |
+| On your cup | tipped past 60° to drink | 0.2 s | |
+
+After a shot it has to come back within 30° (40° on a cup) for 250 ms before
+the next, and two never count within 0.7 s. The liquid follows the gyro
+whatever the placement: tilt the screen and its surface stays level with the
+world, as a real drink's does; dip its top (lying flat, the edge away from the
+pins; standing, the screen tipping back) and the level rises up the glass, as
+when drinking. A shot throws it the way it was tipped: into that side, up and
+over the rim, or down with a slam, and the log says which ("count 4 (tipped
+towards the top)").
 
 | Gyro board pin | 38-pin | 30-pin |
 | --- | --- | --- |
@@ -130,12 +151,12 @@ leans as you tilt the screen short of a tip.
 | FSYNC | GND | GND |
 
 EDA, ECL and INT stay empty. The board has its own regulator and pull-ups, so
-nothing else is needed. Upright means lying flat with the chip up, as on a
-breadboard; send `imu upright` over USB with the screen standing the way you
-want, and that's upright from then on (`imu flat` goes back). `imu ?` says what
-it reads. The 38-pin breadboard wiring with the button and the gyro board is in
-`wiring-38pin-button-gyro.png` at the top of the repo; the sides assume the gyro
-board lies beside the screen with its pins along the same edge.
+nothing else is needed. Lay it with its pins along the same edge as the
+screen's, as in the wiring pictures: that's how the player tells its sides and
+its top apart. `imu ?` over USB says what it reads, and how far it's tipped the
+way that counts in each placement. The 38-pin breadboard wiring with the button
+and the gyro board is in `wiring-38pin-button-gyro.png` at the top of the repo,
+and the 30-pin one in `wiring-30pin-button-gyro.png`.
 
 Go by the labels printed on your screen. If its pins are in a different order,
 move the wires to match the labels, not the positions. The pins live in
@@ -182,13 +203,15 @@ main/
 ├── media_format.c   the header and CRC-32 (plain C, tested on a computer)
 ├── scene.c          plays text designs: background, moving sprites, what to redraw
 ├── scene_format.c   reads designs, motion and drawing (plain C, tested on a computer)
-├── shots.c          the shot counter on the screen: tilt switch or gyro, count/drink/turn in NVS, both cores drawing
+├── shots.c          the shot counter on the screen: tips from the gyro by placement, count/drink/turn/place in NVS, both cores drawing
 ├── shots_core.c     the shot counter's drinks, liquid, groggy effects and turning (plain C, tested on a computer)
-├── imu.c            the gyro board on I2C, if there is one, and "imu ?", "imu upright", "imu flat"
-├── imu_core.c       how far it's tipped and which side is lower (plain C, tested on a computer)
+├── imu.c            the gyro board on I2C, read between frames, and "imu ?"
+├── imu_core.c       how far it's tipped, which way, and whether that's a shot where it's placed (plain C, tested on a computer)
 ├── clock.c          the digital clock on the screen: keeps time once told it, redraws only what changes
 ├── clock_core.c     the clock's face and calendar (plain C, tested on a computer)
-├── serial_cmd.c     "shots N", "shots drink N", "shots turn N", "shots?" and "time MS OFFSET" from the website over USB
+├── guess_screen.c   Forehead, the guessing game, on the screen: the gyro and the button for it, redrawn when it changes
+├── guess_core.c     the game's rules, its gestures and its picture (plain C, tested on a computer)
+├── serial_cmd.c     "shots N", "shots drink N", "shots turn N", "shots place N", "shots?", "imu ?", "button ?" and "time MS OFFSET" from the website over USB
 ├── gif_decoder.c    streaming GIF decoder (plain C, tested on a computer)
 ├── network.c        Wi-Fi station, setup hotspot, mDNS name esper-xxxxxx.local, Improv over USB
 ├── dns.c            answers every name with the screen while the setup hotspot is on

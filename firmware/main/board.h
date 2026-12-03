@@ -40,11 +40,7 @@
 #define BOARD_PIN_BUTTON    GPIO_NUM_33
 #endif
 
-// Ball tilt switch for the shot counter, between this pin and GND (no polarity).
-// The internal pull-up holds it high once the ball rolls off: tipped.
-#define BOARD_PIN_TILT      GPIO_NUM_19
-
-// A gyro board on I2C instead, if one is wired (imu.h): an MPU-9250, 6500 or
+// The shot counter's gyro board on I2C (imu.h): an MPU-9250, 6500 or
 // 9255 board, or an MPU-6050. ADO to GND (address 0x68), NCS to 3.3 V, FSYNC to
 // GND. GPIO 21 and 22, the usual I2C pins, already drive the screen.
 #if CONFIG_ESPER_BOARD_DEVKIT_30

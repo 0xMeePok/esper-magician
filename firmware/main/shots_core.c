@@ -10,6 +10,8 @@
 #define SIM_FOAM 9 // bubbles pop this far under the surface
 #define GRAVITY 64 // on drops, per step
 #define ROCK_MS 3400 // one gentle rock to and fro, so it's never still
+#define RISE_K 6     // how hard the liquid is pulled up or down the glass, /256 per step
+#define RISE_DAMP 8  // and how much of its speed it loses each step (1/8)
 
 // sin(2 pi i / 256) * 256, rounded.
 static const int16_t SIN[256] = {
@@ -45,13 +47,14 @@ typedef struct {
     int glass_x, glass_y;
     int num_cx, num_y; // the count's centre column and top row
     int band;          // rows the player draws at a time
+    int rise;          // with a gyro: how far (px) the liquid runs up the glass when its top dips a tip's worth
 } layout_t;
 
 static const layout_t LAYOUTS[2] = {
     // Upright: the drink above the count, the liquid below.
-    {170, 320, 85, 160, 165, 22, 7, 2, -140 * 256, 120 * 256, 49, 14, 85, 93, 80},
+    {170, 320, 85, 160, 165, 22, 7, 2, -140 * 256, 120 * 256, 49, 14, 85, 93, 80, 110},
     // Sideways: the drink and the count side by side over a wide glass.
-    {320, 170, 160, 85, 72, 10, 3, 3, -78 * 256, 72 * 256, 61, 11, 210, 19, 40},
+    {320, 170, 160, 85, 72, 10, 3, 3, -78 * 256, 72 * 256, 61, 11, 210, 19, 40, 55},
 };
 
 static const layout_t *layout(const shots_t *s)
@@ -188,17 +191,18 @@ static int clamp_to(int v, int lo, int hi)
     return v < lo ? lo : v > hi ? hi : v;
 }
 
-int shots_parse(const uint8_t *p, size_t len, int *drink, int *turn)
+int shots_parse(const uint8_t *p, size_t len, int *drink, int *turn, int *place)
 {
     if (len < 12 || memcmp(p, "SHOT", 4) != 0 || (p[4] | p[5] << 8) != 1) {
         return -1;
     }
     *drink = len >= 14 ? clamp_to(p[12], 0, SHOTS_DRINKS - 1) : 0;
     *turn = len >= 14 ? p[13] & 3 : 0;
+    *place = len >= 15 ? clamp_to(p[14], 0, SHOTS_PLACES - 1) : 0;
     return clamp_to(p[6] | p[7] << 8, 0, SHOTS_MAX);
 }
 
-void shots_pack(int count, int drink, int turn, uint8_t out[SHOTS_PAYLOAD_BYTES])
+void shots_pack(int count, int drink, int turn, int place, uint8_t out[SHOTS_PAYLOAD_BYTES])
 {
     memset(out, 0, SHOTS_PAYLOAD_BYTES);
     memcpy(out, "SHOT", 4);
@@ -207,6 +211,7 @@ void shots_pack(int count, int drink, int turn, uint8_t out[SHOTS_PAYLOAD_BYTES]
     out[7] = (uint8_t)(count >> 8);
     out[12] = (uint8_t)drink;
     out[13] = (uint8_t)turn;
+    out[14] = (uint8_t)place;
 }
 
 // ---- The liquid ----
@@ -239,14 +244,14 @@ int shots_band_rows(const shots_t *s)
 // The surface's row above column x of the picture.
 static int surface(const shots_t *s, int x)
 {
-    return layout(s)->rest - (s->h[x >> 1] >> 8);
+    return layout(s)->rest - (s->h[x >> 1] >> 8) - (s->shift >> 8);
 }
 
-// Where the surface settles: rocking gently, leaning hard while tilted, or as
-// far as a gyro says the screen leans.
+// Where the surface settles: rocking gently, and leaning hard while tipped or,
+// with a gyro, level with the world however the screen leans.
 static int32_t target(const shots_t *s, const layout_t *l, int i)
 {
-    int32_t lean = s->tilt ? s->tilt * l->slope : (s->lean * l->slope) >> 8;
+    int32_t lean = s->gyro ? s->lean : s->tilt * l->slope;
     return (lean + s->rock) * (2 * i - (l->cols - 1));
 }
 
@@ -257,7 +262,8 @@ static void spawn_drop(shots_t *s, int col)
         if (d->alive) {
             continue;
         }
-        int32_t inward = col == 0 ? 1 : -1;
+        // Off a wall it flies into the glass; off the middle, either way.
+        int32_t inward = col == 0 ? 1 : col == layout(s)->cols - 1 ? -1 : rnd(s, 2) ? 1 : -1;
         d->x = (col * 2 + 1) * 256;
         d->y = (surface(s, col * 2) - 2) * 256;
         d->vx = inward * (int32_t)(128 + rnd(s, 256));
@@ -343,6 +349,19 @@ static void step(shots_t *s)
     const layout_t *l = layout(s);
     int n = l->cols;
     s->rock = (l->rock * SIN[phase(s->t_ms, ROCK_MS)]) >> 8;
+    // With a gyro the level rises up the glass as its top dips, and falls back,
+    // overshooting a little like a real one.
+    int32_t goal = s->gyro && s->rise > 0 ? l->rise * (s->rise > 256 ? 256 : s->rise) : 0;
+    s->shift_v += ((goal - s->shift) * RISE_K) >> 8;
+    s->shift_v -= s->shift_v / RISE_DAMP;
+    s->shift += s->shift_v;
+    if (s->shift < 0) { // the bottom of the glass
+        s->shift = 0;
+        s->shift_v = 0;
+    } else if (s->shift > l->rest * 256) { // the rim
+        s->shift = l->rest * 256;
+        s->shift_v = 0;
+    }
     for (int k = 0; k < l->substeps; k++) {
         substep(s, l);
     }
@@ -425,14 +444,34 @@ bool shots_set_tilt(shots_t *s, bool tilted)
         return false;
     }
     const layout_t *l = layout(s);
-    // A ball switch can't say which way it tipped: pick a side. A gyro can.
-    int dir = s->lean > 0 ? 1 : s->lean < 0 ? -1 : rnd(s, 2) ? 1 : -1;
-    s->tilt = dir;
-    for (int i = 0; i < l->cols; i++) {
-        s->v[i] += dir * l->push * (2 * i - (l->cols - 1));
-    }
-    for (int k = 0; k < 8; k++) {
-        spawn_drop(s, dir > 0 ? l->cols - 1 : 0);
+    int32_t across = s->lean < 0 ? -s->lean : s->lean;
+    int32_t along = s->rise < 0 ? -s->rise : s->rise;
+    if (s->gyro && along > across) {
+        // Tipped towards the top, as if drinking it: the liquid surges up the
+        // glass and splashes over. Towards the bottom: it slams down, the
+        // middle dropping and the sides leaping up.
+        s->tilt = s->rise > 0 ? 2 : -2;
+        if (s->rise > 0) {
+            s->shift_v += l->rise * 256 / 12;
+        } else {
+            for (int i = 0; i < l->cols; i++) {
+                int32_t off = 2 * i - (l->cols - 1);
+                s->v[i] += l->push * ((off < 0 ? -off : off) - l->cols / 2);
+            }
+        }
+        for (int k = 0; k < 8; k++) {
+            spawn_drop(s, (int)rnd(s, (uint32_t)l->cols));
+        }
+    } else {
+        // Without a gyro (the website's preview) there's no telling which way: pick a side.
+        int dir = s->lean > 0 ? 1 : s->lean < 0 ? -1 : rnd(s, 2) ? 1 : -1;
+        s->tilt = dir;
+        for (int i = 0; i < l->cols; i++) {
+            s->v[i] += dir * l->push * (2 * i - (l->cols - 1));
+        }
+        for (int k = 0; k < 8; k++) {
+            spawn_drop(s, dir > 0 ? l->cols - 1 : 0);
+        }
     }
     if (s->count < SHOTS_MAX) {
         s->count++;
@@ -441,9 +480,11 @@ bool shots_set_tilt(shots_t *s, bool tilted)
     return true;
 }
 
-void shots_set_lean(shots_t *s, int lean)
+void shots_set_lean(shots_t *s, int lean, int rise)
 {
-    s->lean = clamp_to(lean, -256, 256);
+    s->lean = clamp_to(lean, -512, 512);
+    s->rise = clamp_to(rise, -512, 512);
+    s->gyro = true;
 }
 
 void shots_set_count(shots_t *s, int count)
@@ -490,10 +531,13 @@ static void scene_row(const shots_t *s, int y, uint16_t *row, const int16_t *sur
     const layout_t *l = layout(s);
     const drink_t *d = &DRINKS[s->drink];
     uint16_t bg = mix(d->bg_top, d->bg_bottom, y, l->h - 1);
-    // The liquid darkens with depth, in steps like pixel art.
-    int top = l->rest - 60;
+    // The liquid darkens with depth, in steps like pixel art. Risen up the
+    // glass (with a gyro) it takes its colours with it, still full to the bottom.
+    int shift = s->shift >> 8;
+    int span = l->h - 1 - (l->rest - 60);
+    int top = l->rest - 60 - shift;
     int band = y < top ? 0 : ((y - top) >> 3) << 3;
-    uint16_t liquid = mix(d->top, d->bottom, band, l->h - 1 - top);
+    uint16_t liquid = mix(d->top, d->bottom, band > span ? span : band, span);
     if (d->see_through) {
         liquid = blend(bg, liquid, 32u - d->see_through);
     }

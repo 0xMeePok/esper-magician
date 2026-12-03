@@ -8,7 +8,9 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
+#include "board.h"
 #include "clock.h"
+#include "driver/gpio.h"
 #include "imu.h"
 #include "shots.h"
 #if CONFIG_ESPER_LINK
@@ -35,6 +37,12 @@ static void run(const char *line)
         }
         return;
     }
+    if (strncmp(line, "button", 6) == 0) {
+        // To check the wiring: the pin reads low while the button is held.
+        ESP_LOGI("esper", "button (GPIO %d) reads %s", BOARD_PIN_BUTTON,
+                 gpio_get_level(BOARD_PIN_BUTTON) == 0 ? "pressed (low)" : "up (high)");
+        return;
+    }
     if (strncmp(line, "imu", 3) == 0 && (line[3] == ' ' || line[3] == '?' || line[3] == '\0')) {
         imu_serial_line(line);
         return;
@@ -58,6 +66,8 @@ static void run(const char *line)
         shots_request_drink(atoi(rest + 6));
     } else if (strncmp(rest, "turn ", 5) == 0) {
         shots_request_turn(atoi(rest + 5));
+    } else if (strncmp(rest, "place ", 6) == 0) {
+        shots_request_place(atoi(rest + 6));
     }
 }
 

@@ -10,7 +10,8 @@
 //                                  3 = text design (scene_format.h),
 //                                  4 = shot counter (shots_core.h),
 //                                  5 = digital clock (clock_core.h),
-//                                  6 = proximity screen (near_core.h)
+//                                  6 = proximity screen (near_core.h),
+//                                  7 = Forehead, the guessing game (guess_core.h)
 //   0x0008  uint16_t screen_width  the screen it was made for, e.g. 170
 //   0x000A  uint16_t screen_height e.g. 320
 //   0x000C  uint32_t length        payload bytes
@@ -38,6 +39,7 @@ typedef enum {
     MEDIA_KIND_SHOTS = 4,
     MEDIA_KIND_CLOCK = 5,
     MEDIA_KIND_NEAR = 6,
+    MEDIA_KIND_GUESS = 7, // Forehead, the guessing game (guess_core.h)
 } media_kind_t;
 
 typedef struct {
