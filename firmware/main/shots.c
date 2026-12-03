@@ -34,7 +34,7 @@ static const char *TAG = "shots";
 #define HALF_SCRATCH_PIXELS ((20 + 2 * SHOTS_MARGIN) * SHOTS_SCREEN_H)
 
 static const char *const DRINK_NAMES[SHOTS_DRINKS] = {"beer", "tequila", "cognac", "cocktail"};
-static const char *const PLACE_NAMES[SHOTS_PLACES] = {"flat", "standing", "head", "cup"};
+static const char *const PLACE_NAMES[SHOTS_PLACES] = {"flat", "forehead", "left", "right"};
 
 static shots_t *s_shots;
 static uint16_t *s_band[2]; // the second is optional: without it bands go out one at a time

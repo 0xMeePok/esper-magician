@@ -162,7 +162,7 @@ esp_err_t guess_screen_next(uint32_t *delay_ms)
     int tilt = 0;
     int32_t up[3];
     imu_tilt_t t;
-    imu_upright(IMU_STANDING, s_deck->turn, up);
+    imu_upright(IMU_FOREHEAD, s_deck->turn, up);
     if (facing != IMU_NO_FACING && imu_tilt(sample.accel, up, s_deck->turn, &t)) {
         tilt = t.roll;
     }

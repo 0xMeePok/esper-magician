@@ -121,15 +121,15 @@ on the website's Shots page, so everyday moves don't count:
 | Placement | A shot | Held | Not a shot |
 | --- | --- | --- | --- |
 | Lying flat | tipped any way past 45° | 60 ms | |
-| Standing up (upright or sideways) | tipped left or right past 45° | 60 ms | leaning forward or back |
-| On your head, facing forward | your head back past 45° (the screen facing up) | 0.3 s | nods, turns, leaning sideways |
-| On your cup | tipped past 60° to drink | 0.2 s | |
+| On your forehead, facing forward | your head back past 45° (the screen facing up) | 0.3 s | nods, turns, leaning sideways |
+| On the left side of your head, facing out | your head back past 45° (the picture's right side going down) | 0.3 s | nods, turns, leaning sideways |
+| On the right side of your head, facing out | your head back past 45° (the picture's left side going down) | 0.3 s | nods, turns, leaning sideways |
 
-After a shot it has to come back within 30° (40° on a cup) for 250 ms before
-the next, and two never count within 0.7 s. The liquid follows the gyro
-whatever the placement: tilt the screen and its surface stays level with the
-world, as a real drink's does; dip its top (lying flat, the edge away from the
-pins; standing, the screen tipping back) and the level rises up the glass, as
+After a shot it has to come back within 30° for 250 ms before the next, and
+two never count within 0.7 s. The liquid follows the gyro whatever the
+placement: tilt the screen and its surface stays level with the world, as a
+real drink's does; dip its top (lying flat, the edge away from the pins; on
+your forehead, the screen tipping back) and the level rises up the glass, as
 when drinking. A shot throws it the way it was tipped: into that side, up and
 over the rim, or down with a slam, and the log says which ("count 4 (tipped
 towards the top)").
@@ -328,7 +328,7 @@ open **ESPER screen**, change one setting, and build and flash again.
 | Red and blue are swapped | flip **Screen uses BGR colour order** |
 | Colours look like a photo negative (white bar looks black) | flip **Invert colours** |
 | The corner triangle is top right | flip **Mirror the picture left to right** |
-| Picture is upside down | flip both mirror settings |
+| Picture is upside down | flip both mirror settings (both come on: the 1.9-inch screen's own top is its pin edge, and they turn the picture round so it stands upright with the pins at the bottom, as wired) |
 | Noise, stripes or a garbled picture | lower **SPI clock** to 20 MHz |
 | An edge of the white frame is missing, or a stripe of noise down one side | the 35-column offset in `board.h` is wrong for your screen |
 | Screen stays dark | check the wiring, especially VCC on 3V3 and BLK on GPIO 32 |

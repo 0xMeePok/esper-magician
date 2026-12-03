@@ -233,8 +233,8 @@ static void report(void)
         imu_upright(place, 0, up);
         tips[place] = imu_tilt(s.accel, up, 0, &t) ? imu_tip(&t, place) : -1;
     }
-    ESP_LOGI(TAG, "tipped the way that counts: lying flat %d deg, standing up %d, on your head %d, on your cup %d",
-             tips[IMU_FLAT], tips[IMU_STANDING], tips[IMU_HEAD], tips[IMU_CUP]);
+    ESP_LOGI(TAG, "tipped the way that counts: lying flat %d deg, on your forehead %d, on the left side of your head %d, on the right %d",
+             tips[IMU_FLAT], tips[IMU_FOREHEAD], tips[IMU_LEFT], tips[IMU_RIGHT]);
 }
 
 void imu_serial_line(const char *line)

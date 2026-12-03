@@ -18,8 +18,8 @@
 //                            1 sideways with its pins on the right, 2 upside
 //                            down, 3 sideways with its pins on the left
 //   0x0E  uint8_t  place     where it goes, which says which tilts count as a shot
-//                            (imu_core.h): 0 lying flat, 1 standing up, 2 on
-//                            your head, 3 on your cup
+//                            (imu_core.h): 0 lying flat, 1 on your forehead,
+//                            2 on the left side of your head, 3 on the right
 //   0x0F  uint8_t  zero
 #pragma once
 

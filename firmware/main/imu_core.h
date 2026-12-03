@@ -19,13 +19,15 @@
 
 // Where the screen goes (the shot counter's place, shots_core.h), and so which
 // tilt counts as a shot, so everyday moves don't. All but lying flat stand the
-// screen up, its picture's top up (as the shot counter's turn says).
+// screen up on your head, facing out, its picture's top up (as the shot
+// counter's turn says), and count your head going back past 45 degrees, held a
+// moment; nods, turns and leaning sideways don't count.
 enum {
     IMU_FLAT = 0,     // lying flat, screen up: tipped any way past 45 degrees
-    IMU_STANDING = 1, // standing up: tipped left or right past 45; forward or back doesn't count
-    IMU_HEAD = 2,     // on your head, facing forward: your head back past 45 (the screen
-                      // facing up), held a moment; nods, turns and leaning sideways don't count
-    IMU_CUP = 3,      // on your cup: the cup tipped past 60 to drink
+    IMU_FOREHEAD = 1, // on your forehead: head back, the screen faces up
+    IMU_LEFT = 2,     // on the left side of your head: head back turns it in its own
+                      // plane, the picture's right side going down
+    IMU_RIGHT = 3,    // on the right side: the same, the picture's left side going down
     IMU_PLACES
 };
 

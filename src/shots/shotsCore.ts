@@ -253,7 +253,7 @@ export type Shots = {
 
 /** Where the screen goes, which says which tilts count as a shot (firmware/main/imu_core.h). */
 export type Place = 0 | 1 | 2 | 3
-export const PLACES = ['flat', 'standing', 'head', 'cup'] as const
+export const PLACES = ['flat', 'forehead', 'left', 'right'] as const
 export type PlaceId = (typeof PLACES)[number]
 
 export type ShotsPayload = { count: number; drink: number; turn: Turn; place: Place }

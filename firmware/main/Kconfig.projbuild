@@ -60,10 +60,14 @@ menu "ESPER screen"
 
     config ESPER_SCREEN_MIRROR_X
         bool "Mirror the picture left to right"
-        default n
+        default y
+        help
+            On with the top-to-bottom mirror: the 1.9-inch screen's own top
+            is its pin edge, and these two together turn the picture round
+            so it stands upright with the pins at the bottom, as wired.
 
     config ESPER_SCREEN_MIRROR_Y
         bool "Mirror the picture top to bottom"
-        default n
+        default y
 
 endmenu
