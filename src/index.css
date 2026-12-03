@@ -273,7 +273,41 @@ input {
   font-weight: 600;
 }
 
-.callout-fields input,
+.callout-fields__picture {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.callout-fields .callout-fields__button {
+  padding: 8px 14px;
+}
+
+.callout-fields__toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.callout-fields .callout-fields__toggle input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-accent);
+}
+
+.callout-fields__hint {
+  overflow-wrap: anywhere;
+}
+
+.callout-fields__error {
+  display: block;
+  margin: 0;
+}
+
+.callout-fields input:not([type]),
+.callout-fields input[type='url'],
 .callout-fields textarea {
   width: 100%;
   padding: 8px 10px;
