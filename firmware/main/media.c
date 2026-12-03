@@ -128,15 +128,6 @@ int media_brightness(void)
     return s_loaded && s_header.kind == MEDIA_KIND_SCENE ? scene_brightness() : 100;
 }
 
-bool media_button(void)
-{
-    if (s_loaded && s_header.kind == MEDIA_KIND_GUESS) {
-        guess_screen_button();
-        return true;
-    }
-    return false;
-}
-
 bool media_is_animated(void)
 {
     return s_loaded && (s_header.kind == MEDIA_KIND_GIF || s_header.kind == MEDIA_KIND_SCENE ||

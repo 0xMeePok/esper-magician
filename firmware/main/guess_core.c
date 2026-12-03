@@ -186,28 +186,9 @@ static void answer(guess_t *g, uint32_t now, bool got)
     g->ready = false;
 }
 
-void guess_button(guess_t *g, uint32_t now)
-{
-    switch (g->phase) {
-    case GUESS_MENU:
-        g->pick = (g->pick + 1) % g->deck->decks;
-        g->since = now;
-        break;
-    case GUESS_COUNTDOWN:
-    case GUESS_SCORE:
-        g->phase = GUESS_MENU;
-        g->since = now;
-        break;
-    case GUESS_PLAY:
-        answer(g, now, false);
-        break;
-    default:
-        break;
-    }
-}
-
-// How it's held: 0 between, 1 level (upright on a forehead), 2 face down, 3 face up.
-static int how_held(int facing)
+// How it's held: 0 between, 1 level and steady (upright on a forehead), 2 face
+// down, 3 face up, 4 tilted right, 5 tilted left.
+static int how_held(int facing, int tilt)
 {
     if (facing == GUESS_NO_FACING) {
         return 0;
@@ -218,15 +199,22 @@ static int how_held(int facing)
     if (facing >= GUESS_TIP_DEG) {
         return 3;
     }
-    return facing >= -GUESS_LEVEL_DEG && facing <= GUESS_LEVEL_DEG ? 1 : 0;
+    if (tilt >= GUESS_TILT_DEG) {
+        return 4;
+    }
+    if (tilt <= -GUESS_TILT_DEG) {
+        return 5;
+    }
+    bool level = facing >= -GUESS_LEVEL_DEG && facing <= GUESS_LEVEL_DEG;
+    return level && tilt >= -GUESS_LEVEL_DEG && tilt <= GUESS_LEVEL_DEG ? 1 : 0;
 }
 
-void guess_tick(guess_t *g, uint32_t now, int facing)
+void guess_tick(guess_t *g, uint32_t now, int facing, int tilt)
 {
     if (facing != GUESS_NO_FACING) {
         g->gyro = true;
     }
-    int held = how_held(facing);
+    int held = how_held(facing, tilt);
     if (held != g->held) {
         g->held = held;
         g->held_since = now;
@@ -237,7 +225,11 @@ void guess_tick(guess_t *g, uint32_t now, int facing)
     }
     switch (g->phase) {
     case GUESS_MENU:
-        if (held == 1 && held_ms >= GUESS_START_MS) {
+        if (g->ready && held >= 4 && held_ms >= GUESS_GESTURE_MS) {
+            g->pick = (g->pick + (held == 4 ? 1 : g->deck->decks - 1)) % g->deck->decks;
+            g->since = now;
+            g->ready = false;
+        } else if (held == 1 && held_ms >= GUESS_START_MS) {
             g->phase = GUESS_COUNTDOWN;
             g->since = now;
         }
@@ -274,9 +266,10 @@ void guess_tick(guess_t *g, uint32_t now, int facing)
         }
         break;
     case GUESS_SCORE:
-        if (now - g->since >= GUESS_IDLE_MS) {
+        if ((g->ready && held >= 4 && held_ms >= GUESS_GESTURE_MS) || now - g->since >= GUESS_IDLE_MS) {
             g->phase = GUESS_MENU;
             g->since = now;
+            g->ready = false;
         }
         break;
     }
@@ -449,12 +442,12 @@ static void build(const guess_t *g, uint32_t now, view_t *v)
         n = n + 1 + number(v->buf[0] + n + 1, "", d->decks);
         block(v, v->buf[0], n, 0, 8, GUESS_W, 16, 2, DIM);
         block(v, d->data + d->name_at[g->pick], d->name_len[g->pick], 10, 30, GUESS_W - 20, 90, 6, WHITE);
-        if (g->gyro) {
-            block(v, TEXT("BUTTON: NEXT DECK"), 0, 126, GUESS_W, 16, 2, DIM);
-        } else {
+        if (!g->gyro) {
             block(v, TEXT("NO GYRO BOARD"), 0, 126, GUESS_W, 16, 2, GOLD);
+        } else if (d->decks > 1) {
+            block(v, TEXT("TILT LEFT/RIGHT: DECKS"), 0, 126, GUESS_W, 16, 2, DIM);
         }
-        block(v, TEXT("HOLD TO FOREHEAD TO START"), 0, 148, GUESS_W, 16, 2, GOLD);
+        block(v, TEXT("HOLD STEADY TO START"), 0, 148, GUESS_W, 16, 2, GOLD);
         break;
     }
     case GUESS_COUNTDOWN: {
@@ -494,7 +487,8 @@ static void build(const guess_t *g, uint32_t now, view_t *v)
     case GUESS_SCORE: {
         v->bg = BG_DECKS;
         int n = number(v->buf[0], "SCORE ", g->got_n);
-        block(v, v->buf[0], n, 0, 6, GUESS_W, 32, 4, GOLD);
+        add(v, v->buf[0], n, 8, 10, 3, GOLD);
+        add(v, TEXT("TILT: DECKS"), GUESS_W - 8 - (11 * 12 - 2), 14, 2, DIM);
         int got = g->got_n < GUESS_MAX_KEPT ? g->got_n : GUESS_MAX_KEPT;
         int entries = score_entries(g);
         if (!entries) {

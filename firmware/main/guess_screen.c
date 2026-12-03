@@ -21,7 +21,6 @@ static guess_t *s_game;
 static uint16_t *s_band;
 static int64_t s_start_us;
 static uint32_t s_key;
-static volatile bool s_button;
 static guess_phase_t s_phase;
 static int s_pick;
 
@@ -77,7 +76,6 @@ esp_err_t guess_screen_open(const esp_partition_t *part, uint32_t offset, uint32
     }
     guess_init(s_game, s_deck, esp_random());
     s_start_us = esp_timer_get_time();
-    s_button = false;
     s_phase = GUESS_MENU;
     s_pick = 0;
     int words = 0;
@@ -156,15 +154,19 @@ esp_err_t guess_screen_next(uint32_t *delay_ms)
 {
     ESP_RETURN_ON_FALSE(s_game, ESP_ERR_INVALID_STATE, TAG, "not open");
     uint32_t now = now_ms();
-    if (s_button) {
-        s_button = false;
-        guess_button(s_game, now);
-    }
-    // Between frames, so the screen's lines are quiet (imu.c).
+    // Between frames, so the screen's lines are quiet (imu.c). Which way it
+    // faces, and how far it's tilted in its own plane, standing as it's held.
     imu_poll();
     imu_sample_t sample;
     int facing = imu_read(&sample) ? imu_facing(sample.accel) : IMU_NO_FACING;
-    guess_tick(s_game, now, facing == IMU_NO_FACING ? GUESS_NO_FACING : facing);
+    int tilt = 0;
+    int32_t up[3];
+    imu_tilt_t t;
+    imu_upright(IMU_STANDING, s_deck->turn, up);
+    if (facing != IMU_NO_FACING && imu_tilt(sample.accel, up, s_deck->turn, &t)) {
+        tilt = t.roll;
+    }
+    guess_tick(s_game, now, facing == IMU_NO_FACING ? GUESS_NO_FACING : facing, tilt);
     log_changes();
     uint32_t key = guess_key(s_game, now);
     if (key != s_key) {
@@ -173,9 +175,4 @@ esp_err_t guess_screen_next(uint32_t *delay_ms)
     }
     *delay_ms = TICK_MS;
     return ESP_OK;
-}
-
-void guess_screen_button(void)
-{
-    s_button = true;
 }

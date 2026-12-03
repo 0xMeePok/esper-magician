@@ -99,10 +99,11 @@ export function checkBoardLog(log: LogLine[], expected: Expected | null): Check[
       : { id: 'boot', label: 'Player started', status: 'waiting' },
   )
 
-  const board = last(lines, /board (devkit-\d+): .*BLK GPIO (\d+), button GPIO (\d+)/)
+  // Players before 1.14.0 add the button's GPIO to this line.
+  const board = last(lines, /board (devkit-\d+): .*BLK GPIO (\d+)/)
   if (!board) checks.push({ id: 'board', label: 'Built for your board', status: 'waiting' })
   else {
-    const detail = `${board[1]}: backlight on GPIO ${board[2]}, button on GPIO ${board[3]}`
+    const detail = `${board[1]}: backlight on GPIO ${board[2]}`
     const matches = !expected?.board || board[1] === expected.board
     checks.push({
       id: 'board',

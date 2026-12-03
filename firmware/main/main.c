@@ -10,13 +10,10 @@
 //
 // Before anything has been sent, or if what's stored is damaged, the screen
 // shows a colour test card. With several pictures stored one after another (a
-// playlist, see media_format.h), each press of the button (GPIO 33, or 16 on
-// the 30-pin board) shows the next one. With one, it switches between the
-// picture and the test card.
+// playlist, see media_format.h), each shows for PLAYLIST_MS, then the next.
 
 #include <stdio.h>
 #include "board.h"
-#include "driver/gpio.h"
 #include "esp_check.h"
 #include "esp_log.h"
 #include "esp_ota_ops.h"
@@ -39,49 +36,20 @@
 
 static const char *TAG = "esper";
 
-#define POLL_MS 20 // how often the button and new pictures are checked
+#define POLL_MS 20         // how often new pictures are checked
+#define PLAYLIST_MS 15000  // each picture of a playlist shows this long, then the next
 
-static void button_init(void)
-{
-    gpio_config_t btn = {
-        .pin_bit_mask = 1ULL << BOARD_PIN_BUTTON,
-        .mode = GPIO_MODE_INPUT,
-        .pull_up_en = GPIO_PULLUP_ENABLE,
-    };
-    ESP_ERROR_CHECK(gpio_config(&btn));
-}
-
-// True once for each press. The button reads 0 while held.
-static bool button_was_pressed(void)
-{
-    static int last = 1;
-    int level = gpio_get_level(BOARD_PIN_BUTTON);
-    bool pressed = false;
-    if (level == 0 && last == 1) {
-        vTaskDelay(pdMS_TO_TICKS(30) ?: 1); // let the contacts settle
-        pressed = gpio_get_level(BOARD_PIN_BUTTON) == 0;
-        level = pressed ? 0 : 1;
-    }
-    last = level;
-    return pressed;
-}
-
-typedef enum { WAKE_TIMEOUT, WAKE_BUTTON, WAKE_NEW_PICTURE } wake_t;
-
-// Waits until `due` (a tick count), returning early on a button press or a new
-// picture. Never sleeps past `due`, so animation frames start on time.
-static wake_t wait_until(TickType_t due)
+// Waits until `due` (a tick count), or a new picture arrives. Never sleeps
+// past `due`, so animation frames start on time.
+static void wait_until(TickType_t due)
 {
     for (;;) {
-        if (button_was_pressed()) {
-            return WAKE_BUTTON;
-        }
         if (media_has_changed()) {
-            return WAKE_NEW_PICTURE;
+            return;
         }
         TickType_t left = due - xTaskGetTickCount();
         if (left == 0 || left > portMAX_DELAY / 2) { // reached, or already past
-            return WAKE_TIMEOUT;
+            return;
         }
         imu_poll(); // nothing is drawing now
         TickType_t step = pdMS_TO_TICKS(POLL_MS) ?: 1;
@@ -93,8 +61,9 @@ static wake_t wait_until(TickType_t due)
 // Returns true when a picture is showing; `hold_ms` gets how long to wait
 // before the next animation frame (0 for a still picture). Call with the media
 // lock held.
-// Which picture of a playlist is showing; the button steps through them.
+// Which picture of a playlist is showing, of how many.
 static int s_index;
+static int s_count;
 
 static bool show_stored(uint32_t *hold_ms)
 {
@@ -106,8 +75,10 @@ static bool show_stored(uint32_t *hold_ms)
     }
     if (err == ESP_OK && media_show(hold_ms) == ESP_OK) {
         screen_brightness(media_brightness()); // a design may dim the screen
+        s_count = media_count();
         return true;
     }
+    s_count = 0;
     if (err == ESP_ERR_NOT_FOUND) {
         ESP_LOGI(TAG, "no picture yet: showing the test card");
     } else {
@@ -136,14 +107,12 @@ void app_main(void)
     ESP_ERROR_CHECK(err);
 
     ESP_ERROR_CHECK(screen_init());
-    button_init();
     imu_start(); // before the shot counter opens: it tips with the gyro board if there is one
     ESP_ERROR_CHECK(media_init());
     ESP_LOGI(TAG, "%s %s on a %dx%d screen", ESPER_FIRMWARE_NAME, ESPER_FIRMWARE_VERSION,
              BOARD_LCD_WIDTH, BOARD_LCD_HEIGHT);
     // The website reads this line to check the build matches the board picked there.
-    ESP_LOGI(TAG, "board %s: %s, BLK GPIO %d, button GPIO %d", BOARD_ID, BOARD_NAME,
-             BOARD_LCD_PIN_BL, BOARD_PIN_BUTTON);
+    ESP_LOGI(TAG, "board %s: %s, BLK GPIO %d", BOARD_ID, BOARD_NAME, BOARD_LCD_PIN_BL);
 
     // Listen for the website before drawing: the clock asks it for the time as
     // soon as it is drawn, and the answer comes back within milliseconds.
@@ -182,52 +151,29 @@ void app_main(void)
     // `hold` ms after that, so the time spent decoding and drawing comes out of
     // the frame's delay instead of being added to it.
     TickType_t drawn_at = xTaskGetTickCount();
-    bool showing_card = false;
+    TickType_t item_at = drawn_at; // when this picture of a playlist came up
     while (true) {
         // `hold` is how long the frame on the screen stays; 0 means "until
         // something happens" (a still picture or the test card).
         TickType_t now = xTaskGetTickCount();
         TickType_t due = hold ? drawn_at + pdMS_TO_TICKS(hold) : now + (pdMS_TO_TICKS(POLL_MS) ?: 1);
-        wake_t wake = wait_until(due);
+        wait_until(due);
         // Running late (a slow frame): start from now rather than rushing to catch up.
         now = xTaskGetTickCount();
         drawn_at = hold && now - due < pdMS_TO_TICKS(hold) ? due : now;
-        if (wake == WAKE_BUTTON) {
-            ESP_LOGI(TAG, "button pressed");
-            media_lock();
-            if (picture && !showing_card && media_button()) {
-                media_unlock(); // the guessing game took it
-                continue;
-            }
-            int count = media_count();
-            if (count > 1) {
-                // Several pictures stored: step to the next one, round and round.
-                s_index = (s_index + 1) % count;
-                ESP_LOGI(TAG, "button: picture %d of %d", s_index + 1, count);
-                showing_card = false;
-                picture = show_stored(&hold);
-                media_unlock();
-                continue;
-            }
-            showing_card = !showing_card;
-            if (showing_card || !picture) {
-                test_card_draw();
-                screen_brightness(100);
-                hold = 0;
-            } else {
-                picture = show_stored(&hold);
-            }
-            media_unlock();
-            continue;
-        }
-
         media_lock();
         if (media_take_changed()) {
-            // A new picture arrived over Wi-Fi (or a transfer stopped part way).
-            showing_card = false;
+            // A new picture arrived (or a transfer stopped part way).
             s_index = 0;
             picture = show_stored(&hold);
-        } else if (hold && picture && !showing_card) {
+            item_at = now;
+        } else if (picture && s_count > 1 && now - item_at >= pdMS_TO_TICKS(PLAYLIST_MS)) {
+            // Several pictures stored: the next one, round and round.
+            s_index = (s_index + 1) % s_count;
+            ESP_LOGI(TAG, "playlist: picture %d of %d", s_index + 1, s_count);
+            picture = show_stored(&hold);
+            item_at = now;
+        } else if (hold && picture) {
             if (media_next_frame(&hold) != ESP_OK) {
                 picture = false;
                 hold = 0;

@@ -20,7 +20,7 @@ export const GUESS_MAX_KEPT = 60
 export const GUESS_NO_FACING = 1000
 export const GUESS_MARKS = `!'&?,.:-+/()"`
 
-const START_MS = 1200
+const START_MS = 2000
 const COUNT_MS = 3000
 const GESTURE_MS = 120
 const FLASH_MS = 700
@@ -28,6 +28,7 @@ const TIME_MS = 1500
 const PAGE_MS = 3000
 const IDLE_MS = 60000
 export const GUESS_TIP_DEG = 45
+export const GUESS_TILT_DEG = 35
 const LEVEL_DEG = 20
 
 const rgb = (r: number, g: number, b: number) => ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
@@ -269,30 +270,24 @@ function answer(g: Guess, now: number, got: boolean) {
   g.ready = false
 }
 
-/** The button: another deck, or a pass mid-round, or back to the decks. */
-export function guessButton(g: Guess, now: number) {
-  if (g.phase === MENU) {
-    g.pick = (g.pick + 1) % g.deck.decks
-    g.since = now
-  } else if (g.phase === COUNTDOWN || g.phase === SCORE) {
-    g.phase = MENU
-    g.since = now
-  } else if (g.phase === PLAY) {
-    answer(g, now, false)
-  }
-}
-
-function howHeld(facing: number): number {
+function howHeld(facing: number, tilt: number): number {
   if (facing === GUESS_NO_FACING) return 0
   if (facing <= -GUESS_TIP_DEG) return 2
   if (facing >= GUESS_TIP_DEG) return 3
-  return facing >= -LEVEL_DEG && facing <= LEVEL_DEG ? 1 : 0
+  if (tilt >= GUESS_TILT_DEG) return 4
+  if (tilt <= -GUESS_TILT_DEG) return 5
+  const level = facing >= -LEVEL_DEG && facing <= LEVEL_DEG
+  return level && tilt >= -LEVEL_DEG && tilt <= LEVEL_DEG ? 1 : 0
 }
 
-/** Moves the game on to `now`, the screen facing `facing` degrees up (+) or down (-), or GUESS_NO_FACING. */
-export function guessTick(g: Guess, now: number, facing: number) {
+/**
+ * Moves the game on to `now`, the screen facing `facing` degrees up (+) or down (-), or GUESS_NO_FACING,
+ * and tilted `tilt` degrees in its own plane (+ right side lower): between rounds a tilt picks the deck,
+ * and after one it goes back to the decks.
+ */
+export function guessTick(g: Guess, now: number, facing: number, tilt = 0) {
   if (facing !== GUESS_NO_FACING) g.gyro = true
-  const held = howHeld(facing)
+  const held = howHeld(facing, tilt)
   if (held !== g.held) {
     g.held = held
     g.heldSince = now
@@ -301,7 +296,11 @@ export function guessTick(g: Guess, now: number, facing: number) {
   if (held === 1) g.ready = true
   switch (g.phase) {
     case MENU:
-      if (held === 1 && heldMs >= START_MS) {
+      if (g.ready && held >= 4 && heldMs >= GESTURE_MS) {
+        g.pick = (g.pick + (held === 4 ? 1 : g.deck.decks - 1)) % g.deck.decks
+        g.since = now
+        g.ready = false
+      } else if (held === 1 && heldMs >= START_MS) {
         g.phase = COUNTDOWN
         g.since = now
       }
@@ -333,9 +332,10 @@ export function guessTick(g: Guess, now: number, facing: number) {
       }
       break
     case SCORE:
-      if (now - g.since >= IDLE_MS) {
+      if ((g.ready && held >= 4 && heldMs >= GESTURE_MS) || now - g.since >= IDLE_MS) {
         g.phase = MENU
         g.since = now
+        g.ready = false
       }
       break
   }
@@ -438,9 +438,9 @@ function build(g: Guess, now: number): View {
       v.bg = BG_DECKS
       block(v, codes(`DECK ${g.pick + 1}/${d.decks}`), 0, 8, GUESS_W, 16, 2, DIM)
       block(v, bytesAt(d.data, d.nameAt[g.pick]!, d.nameLen[g.pick]!), 10, 30, GUESS_W - 20, 90, 6, WHITE)
-      if (g.gyro) block(v, codes('BUTTON: NEXT DECK'), 0, 126, GUESS_W, 16, 2, DIM)
-      else block(v, codes('NO GYRO BOARD'), 0, 126, GUESS_W, 16, 2, GOLD)
-      block(v, codes('HOLD TO FOREHEAD TO START'), 0, 148, GUESS_W, 16, 2, GOLD)
+      if (!g.gyro) block(v, codes('NO GYRO BOARD'), 0, 126, GUESS_W, 16, 2, GOLD)
+      else if (d.decks > 1) block(v, codes('TILT LEFT/RIGHT: DECKS'), 0, 126, GUESS_W, 16, 2, DIM)
+      block(v, codes('HOLD STEADY TO START'), 0, 148, GUESS_W, 16, 2, GOLD)
       break
     case COUNTDOWN: {
       v.bg = BG_COUNT
@@ -475,7 +475,8 @@ function build(g: Guess, now: number): View {
       break
     case SCORE: {
       v.bg = BG_DECKS
-      block(v, codes(`SCORE ${g.gotN}`), 0, 6, GUESS_W, 32, 4, GOLD)
+      add(v, codes(`SCORE ${g.gotN}`), 8, 10, 3, GOLD)
+      add(v, codes('TILT: DECKS'), GUESS_W - 8 - (11 * 12 - 2), 14, 2, DIM)
       const got = Math.min(g.gotN, GUESS_MAX_KEPT)
       const entries = scoreEntries(g)
       if (!entries) {

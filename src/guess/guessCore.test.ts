@@ -1,7 +1,7 @@
 // @vitest-environment node
 /**
  * The preview and the screen agree on Forehead: these tests compile the player's own C
- * (firmware/main/guess_core.c), play the same tilts and button presses through it and through
+ * (firmware/main/guess_core.c), play the same tips and tilts through it and through
  * guessCore.ts, and check the game ends up the same and every pixel of every frame matches.
  * Skipped where there is no C compiler.
  */
@@ -18,7 +18,6 @@ import {
   GUESS_W,
   deckName,
   deckWord,
-  guessButton,
   guessKey,
   guessPhase,
   guessResult,
@@ -48,17 +47,16 @@ const SET: GuessSet = {
   decks: [...BUILT_IN_DECKS, { name: 'Our café ☕', words: ['Señor Pepe’s', 'The big “one”', 'Supercalifragilisticexpialidocious!', 'A b c d e f g h i j k l m n o p q r'] }],
 }
 
-/** Plays steps as guess_host does: "t<ms>:<facing>" (n: no reading), "b<ms>", "f<ms>". */
+/** Plays steps as guess_host does: "t<ms>:<facing>[,<tilt>]" (n: no reading), "f<ms>". */
 function playTs(set: GuessSet, seed: number, steps: string[]): { frames: Uint8Array; end: Record<string, number> } {
   const g = newGuess(parseGuess(packGuess(set))!, seed)
   const chunks: Uint8Array[] = []
   for (const step of steps) {
     const at = Number.parseInt(step.slice(1), 10)
     if (step[0] === 't') {
-      const facing = step.split(':')[1]
-      guessTick(g, at, facing === undefined || facing === 'n' ? GUESS_NO_FACING : Number(facing))
-    } else if (step[0] === 'b') guessButton(g, at)
-    else if (step[0] === 'f') {
+      const [facing, tilt] = (step.split(':')[1] ?? 'n').split(',')
+      guessTick(g, at, facing === 'n' ? GUESS_NO_FACING : Number(facing), tilt === undefined ? 0 : Number(tilt))
+    } else if (step[0] === 'f') {
       const frame = new Uint16Array(GUESS_W * GUESS_H)
       renderGuess(g, at, 0, GUESS_H, frame)
       chunks.push(new Uint8Array(frame.buffer))
@@ -93,44 +91,56 @@ function firstDifference(a: Uint8Array, b: Uint8Array): string | null {
   return null
 }
 
-/** Held level from `from` for `ms`, a tick every 100 ms. */
+/** Held level and steady from `from` for `ms`, a tick every 100 ms. */
 const level = (from: number, ms: number) => Array.from({ length: ms / 100 + 1 }, (_, k) => `t${from + k * 100}:0`)
+/** Tilted `tilt` degrees at `at` for 200 ms, then level again: the next or previous deck. */
+const tilt = (at: number, by: number) => [`t${at}:0,${by}`, `t${at + 200}:0,${by}`, `t${at + 300}:0`]
 
 const PLAYS: { name: string; seed: number; set?: GuessSet; steps: string[] }[] = [
-  { name: 'the decks, with no gyro yet', seed: 1, steps: ['t0:n', 'f0', 'b100', 'f100', 'b200', 'b300', 'f300'] },
+  {
+    name: 'the decks, with no gyro yet, then tilted through',
+    seed: 1,
+    steps: ['t0:n', 'f0', 't100:0', ...tilt(200, 45), 'f500', ...tilt(600, 50), ...tilt(1000, -45), 'f1300', ...tilt(1400, -60), 'f1700'],
+  },
   {
     name: 'a round: got it, pass, got it, and the score',
     seed: 7,
     steps: [
-      ...level(0, 1300), 'f1300', // held to the forehead: the countdown
-      't2400:0', 'f2400', 't4300:0', 'f4300', // 3 .. 1, then the first word
-      't5000:-60', 't5200:-60', 'f5200', // face down: got it
-      't5950:0', 'f5950', // the next word
-      't6500:60', 't6700:60', 'f6700', 't7000:60', 't7500:0', 'f7500', // face up: pass; back level
-      'b8000', 'f8000', 't8800:0', // the button passes too
+      ...level(0, 2100), 'f2100', // held steady: the countdown
+      't3200:0', 'f3200', 't5100:0', 'f5100', // 3 .. 1, then the first word
+      't5800:-60', 't6000:-60', 'f6000', // face down: got it
+      't6750:0', 'f6750', // the next word
+      't7300:60', 't7500:60', 'f7500', 't7800:60', 't8300:0', 'f8300', // face up: pass; back level
+      't8500:10,40', 't8800:10,40', 'f8800', // a tilt mid-round does nothing
       't9000:-70', 't9200:-70', 't9300:-70', 'f9300', // got it
-      't35000:0', 'f35000', 't36600:0', 'f36600', // time's up, then the score
+      't36000:0', 'f36000', 't37600:0', 'f37600', // time's up, then the score
+      ...tilt(38000, 40), 'f38300', // a tilt goes back to the decks, without changing deck
     ],
   },
   {
-    name: 'tilts that do not count: not level first, too short, in between',
+    name: 'moves that do not count: not level first, too short, in between, a tilt that never comes back',
     seed: 3,
-    steps: [...level(0, 1300), 't4400:-60', 't4600:-60', 'f4600', 't4800:0', 't4900:-60', 't4950:0', 't5000:-30', 't5300:-30', 'f5300'],
+    steps: [
+      ...level(0, 2100), 't5200:-60', 't5400:-60', 'f5400', 't5600:0', 't5700:-60', 't5750:0', 't5800:-30', 't6100:-30', 'f6100',
+    ],
   },
   {
     name: 'a long, odd deck, held the other way',
     seed: 11,
     set: { ...SET, turn: 3 },
-    steps: ['b0', 'b10', 'b20', ...level(100, 1300), 't4500:0', 'f4500', 't4600:-60', 't4800:-60', 't5600:0', 'f5600', 't6000:0', 'f6000', 't6400:-60', 't6600:-60', 't7400:0', 'f7400'],
+    steps: [
+      't0:0', ...tilt(100, -45), ...level(500, 2100), 't5700:0', 'f5700', 't5800:-60', 't6000:-60', 't6800:0', 'f6800', 't7200:0', 'f7200',
+      't7600:-60', 't7800:-60', 't8600:0', 'f8600',
+    ],
   },
   {
     name: 'a score of more than a page',
     seed: 5,
     steps: [
-      ...level(0, 1300),
-      't4400:0',
-      ...Array.from({ length: 16 }, (_, k) => [`t${4500 + k * 1000}:${k % 3 ? -60 : 60}`, `t${4700 + k * 1000}:${k % 3 ? -60 : 60}`, `t${5300 + k * 1000}:0`]).flat(),
-      't36000:0', 't37600:0', 'f37600', 't40700:0', 'f40700', 'b41000', 'f41000',
+      ...level(0, 2100),
+      't5200:0',
+      ...Array.from({ length: 16 }, (_, k) => [`t${5300 + k * 1000}:${k % 3 ? -60 : 60}`, `t${5500 + k * 1000}:${k % 3 ? -60 : 60}`, `t${6100 + k * 1000}:0`]).flat(),
+      't36800:0', 't38400:0', 'f38400', 't41500:0', 'f41500', ...tilt(41600, -50), 'f41900',
     ],
   },
 ]
@@ -162,30 +172,44 @@ describe('Forehead', () => {
     expect(parseGuess(new Uint8Array(20))).toBeNull()
   })
 
-  it('starts when held to the forehead, counts down, and plays a round', () => {
+  it('picks decks by tilting, starts when held steady, and plays a round', () => {
     const g: Guess = newGuess(parseGuess(packGuess(SET))!, 2)
     guessTick(g, 0, 80) // lying on the table, screen up
-    guessTick(g, 2000, 80)
+    guessTick(g, 3000, 80)
     expect(guessPhase(g)).toBe('menu')
-    guessButton(g, 2100)
-    expect(g.pick).toBe(1) // the next deck
-    for (let t = 2200; t <= 3400; t += 100) guessTick(g, t, 5)
+    // Picked up, then tilted right: the next deck, once, however long it's held.
+    guessTick(g, 3100, 0)
+    guessTick(g, 3200, 0, 45)
+    guessTick(g, 3400, 0, 45)
+    guessTick(g, 4000, 0, 45)
+    expect(g.pick).toBe(1)
+    // Back level, then left twice: the deck before, then round to the last.
+    for (const [at, by] of [[4100, 0], [4200, -45], [4400, -45], [4500, 0], [4600, -45], [4800, -45], [4900, 0]]) guessTick(g, at!, 0, by!)
+    expect(g.pick).toBe(SET.decks.length - 1)
+    // Tilting keeps it from starting; held steady for 2 s, it counts down.
+    for (let t = 5000; t <= 6800; t += 100) guessTick(g, t, 5, 3)
+    expect(guessPhase(g)).toBe('menu')
+    guessTick(g, 7000, 5, 3)
     expect(guessPhase(g)).toBe('countdown')
-    guessTick(g, 6400, 5)
+    guessTick(g, 10000, 5)
     expect(guessPhase(g)).toBe('play')
-    const first = deckWord(g.deck, 1, g.word)
-    guessTick(g, 6500, -70)
-    guessTick(g, 6700, -70)
+    const deck = SET.decks.length - 1
+    const first = deckWord(g.deck, deck, g.word)
+    guessTick(g, 10100, -70)
+    guessTick(g, 10300, -70)
     expect(guessPhase(g)).toBe('got')
-    guessTick(g, 7500, 0)
+    guessTick(g, 11100, 0)
     expect(guessPhase(g)).toBe('play')
-    guessButton(g, 7600)
-    expect(guessResult(g)).toEqual({ got: [first], passed: [deckWord(g.deck, 1, g.word)] })
-    guessTick(g, 40000, 0)
+    guessTick(g, 11200, 70)
+    guessTick(g, 11400, 70)
+    expect(guessResult(g)).toEqual({ got: [first], passed: [deckWord(g.deck, deck, g.word)] })
+    guessTick(g, 41000, 0)
     expect(guessPhase(g)).toBe('time')
-    guessTick(g, 41600, 0)
+    guessTick(g, 42600, 0)
     expect(guessPhase(g)).toBe('score')
-    guessButton(g, 42000)
-    expect(guessPhase(g)).toBe('menu')
+    // A tilt goes back to the decks, and doesn't change deck as it does.
+    guessTick(g, 43000, 0, 50)
+    guessTick(g, 43200, 0, 50)
+    expect([guessPhase(g), g.pick]).toEqual(['menu', deck])
   })
 })

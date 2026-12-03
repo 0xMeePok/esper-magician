@@ -11,7 +11,6 @@ import {
   GUESS_MAX_WORD,
   GUESS_MAX_WORDS,
   GUESS_W,
-  guessButton,
   guessImage,
   guessKey,
   guessPhase,
@@ -131,16 +130,22 @@ function DeckEditor({ start, onSave, onCancel }: { start: MyDeck | null; onSave:
   )
 }
 
+/** A way the preview's screen is held, until `done` says the game has taken it. */
+type Move = { facing: number; tilt: number; done: (g: Guess) => boolean }
+const ON_TABLE = { facing: 90, tilt: 0 } // face up: it won't start by itself
+const ON_FOREHEAD = { facing: 0, tilt: 0 } // level and steady
+
 /** The Forehead page: the game playing as the screen plays it, its decks, and sending it. */
 export default function GuessPage() {
   const [saved, setSaved] = useState(load)
   const [editing, setEditing] = useState<MyDeck | 'new' | null>(null)
   const [phase, setPhase] = useState('menu')
   const [result, setResult] = useState<{ got: string[]; passed: string[] } | null>(null)
+  const [, setPick] = useState(0)
   const canvasRef = useRef<HTMLCanvasElement>(null)
-  const pose = useRef(90) // the preview's screen: lying on the table, face up
-  const press = useRef(false)
-  const tipping = useRef(false) // held tipped until the game has counted it
+  // How the preview's screen is held, a step at a time; between moves it rests on
+  // the table (face up) or, during a round, level on a forehead.
+  const moves = useRef<Move[]>([])
   const game = useRef<Guess | null>(null)
 
   const decks = useMemo(
@@ -167,12 +172,12 @@ export default function GuessPage() {
     identity: () => ({ item: 'forehead', version: '1' }),
   })
 
-  // The preview plays the game, with buttons for the tilts.
+  // The preview plays the game, with buttons for the moves.
   useEffect(() => {
     if (!index) return
     const g = newGuess(index, (Math.random() * 0xffffffff) >>> 0)
     game.current = g
-    pose.current = 90
+    moves.current = []
     const canvas = canvasRef.current
     const ctx = canvas?.getContext('2d')
     const start = performance.now()
@@ -185,24 +190,18 @@ export default function GuessPage() {
       if (t - ticked < TICK_MS) return
       ticked = t
       const now = Math.round(t - start)
-      if (press.current) {
-        press.current = false
-        guessButton(g, now)
-      }
-      guessTick(g, now, pose.current)
+      const move = moves.current[0]
+      const resting = ['countdown', 'play', 'got', 'passed'].includes(guessPhase(g)) ? ON_FOREHEAD : ON_TABLE
+      const pose = move ?? resting
+      guessTick(g, now, pose.facing, pose.tilt)
+      if (move && move.done(g)) moves.current.shift()
       const shown = guessPhase(g)
-      if (tipping.current && shown !== 'play') {
-        tipping.current = false
-        pose.current = 0 // counted: back level on the forehead
-      }
       if (shown !== was) {
         was = shown
         setPhase(shown)
-        if (shown === 'score') {
-          pose.current = 90 // put down on the table, so it doesn't start again by itself
-          setResult(guessResult(g))
-        }
-      }
+        setPick(g.pick)
+        if (shown === 'score') setResult(guessResult(g))
+      } else setPick(g.pick)
       const key = guessKey(g, now)
       if (ctx && typeof ImageData !== 'undefined' && key !== shownKey) {
         shownKey = key
@@ -214,25 +213,42 @@ export default function GuessPage() {
   }, [index])
 
   /** Tips the preview's screen face down (got it) or face up (pass), until the game counts it. */
-  function tip(degrees: number) {
-    pose.current = degrees
-    tipping.current = true
+  function tip(facing: number) {
+    moves.current = [{ facing, tilt: 0, done: (g) => guessPhase(g) !== 'play' }]
+  }
+
+  /** Picked up and tilted left or right: the deck before or after, or back to the decks after a round. */
+  function steer(tilt: number) {
+    const g = game.current
+    if (!g) return
+    const from = g.pick
+    const was = guessPhase(g)
+    moves.current = [
+      { ...ON_FOREHEAD, done: () => true }, // held level a moment first
+      { facing: 0, tilt, done: (now) => now.pick !== from || guessPhase(now) !== was },
+    ]
   }
 
   function startRound() {
-    if (game.current && guessPhase(game.current) === 'score') press.current = true
-    pose.current = 0 // held to the forehead
+    const g = game.current
+    if (!g) return
+    const steady: Move = { ...ON_FOREHEAD, done: (now) => guessPhase(now) === 'countdown' }
+    // After a round, a tilt goes back to the decks first.
+    moves.current = guessPhase(g) === 'score' ? [{ ...ON_FOREHEAD, done: () => true }, { facing: 0, tilt: 45, done: (now) => guessPhase(now) === 'menu' }, steady] : [steady]
     setResult(null)
   }
 
   function keys(event: KeyboardEvent<HTMLDivElement>) {
-    if (event.key === 'ArrowDown') tip(-70)
-    else if (event.key === 'ArrowUp') tip(70)
+    if (event.key === 'ArrowDown' && playing) tip(-70)
+    else if (event.key === 'ArrowUp' && playing) tip(70)
+    else if (event.key === 'ArrowLeft' && canSteer) steer(-45)
+    else if (event.key === 'ArrowRight' && canSteer) steer(45)
     else return
     event.preventDefault()
   }
 
   const playing = phase === 'play' || phase === 'got' || phase === 'passed'
+  const canSteer = (phase === 'menu' && (index?.decks ?? 0) > 1) || phase === 'score'
   const totalWords = index ? index.count.reduce((n, c) => n + c, 0) : 0
   const blocked = !index ? 'Pick at least one deck to send.' : null
 
@@ -262,13 +278,16 @@ export default function GuessPage() {
               <button type="button" className="button button-file" onClick={() => tip(70)} disabled={!playing}>
                 Tip up: pass
               </button>
-              <button type="button" className="button button-file" onClick={() => (press.current = true)} disabled={!index}>
-                Board’s button
+              <button type="button" className="button button-file" onClick={() => steer(-45)} disabled={!canSteer}>
+                Tilt left
+              </button>
+              <button type="button" className="button button-file" onClick={() => steer(45)} disabled={!canSteer}>
+                Tilt right
               </button>
             </div>
             <p className="helper guess-preview__hint">
-              Try it here: the button picks a deck, “Hold to forehead” starts a round, and the arrow keys tip it too (down: got it, up:
-              pass).
+              Try it here: tilting left or right picks a deck, “Hold to forehead” starts a round, and the arrow keys work too (left and
+              right: tilt, down: got it, up: pass).
             </p>
             {result ? (
               <p className="guess-preview__result" aria-live="polite">
@@ -323,7 +342,7 @@ export default function GuessPage() {
         <div className="controls guess-page__controls">
           <section className="panel guess-decks" aria-labelledby="guess-decks-heading">
             <h2 id="guess-decks-heading">Decks</h2>
-            <p className="helper">Ticked decks go to your screen; its button flips between them before a round.</p>
+            <p className="helper">Ticked decks go to your screen; tilting it left or right flips between them before a round.</p>
             <ul className="guess-decks__list">
               {[...BUILT_IN_DECKS, ...saved.mine].map((deck) => {
                 const mine = saved.mine.some((m) => m.id === deck.id)
@@ -412,11 +431,11 @@ export default function GuessPage() {
           <section className="panel guess-how" aria-labelledby="guess-how-heading">
             <h2 id="guess-how-heading">How to play</h2>
             <ol className="guess-how__steps">
-              <li>Press the screen’s button to pick a deck.</li>
-              <li>Hold the screen sideways on your forehead, facing your friends. After a moment it counts down 3, 2, 1.</li>
+              <li>Hold the screen sideways, facing you, and tilt it left or right like a steering wheel to pick a deck.</li>
+              <li>Hold it steady for 2 seconds and it counts down 3, 2, 1: put it on your forehead, facing your friends.</li>
               <li>Your friends describe the word on the screen without saying it, or act it out.</li>
               <li>Tip your head down when you get it, up to pass. Level again before the next.</li>
-              <li>When the time’s up, put it down to see how you did. The button goes back to the decks.</li>
+              <li>When the time’s up, take it off to see how you did. Tilt it left or right to go back to the decks.</li>
             </ol>
             <p className="helper">It needs the gyro board wired as on the Shots page.</p>
           </section>

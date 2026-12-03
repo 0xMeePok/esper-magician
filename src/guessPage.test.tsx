@@ -103,6 +103,16 @@ describe('Forehead page', () => {
     expect(document.body.textContent).toContain('3 decks, 128 words, 60 s a round, held with its pins on the right')
   })
 
+  it('is played with the gyro alone: tilting picks a deck, with no board button', async () => {
+    await mount()
+    const labels = [...document.querySelectorAll('.guess-preview__buttons button')].map((item) => item.textContent)
+    expect(labels).toEqual(['Hold to forehead', 'Tip down: got it', 'Tip up: pass', 'Tilt left', 'Tilt right'])
+    expect(button('Tilt right').disabled).toBe(false) // three decks to pick from
+    expect(button('Tip down: got it').disabled).toBe(true) // not playing yet
+    expect(document.body.textContent).toContain('tilt it left or right like a steering wheel to pick a deck')
+    expect(document.body.textContent).not.toMatch(/board.s button|screen.s button|press the/i)
+  })
+
   it('adds your own deck, keeps it, and sends it with the ticked decks', async () => {
     await mount()
     await click(button('Add your own deck'))

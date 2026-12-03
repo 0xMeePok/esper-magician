@@ -1,8 +1,9 @@
 // Forehead, a guessing game for the screen. Held sideways on your forehead,
 // facing out, it shows a word your friends describe without saying it. Tip it
 // face down when you get it, face up to pass, and get as many as you can
-// before the time runs out. The button picks the deck between rounds; holding
-// the screen to your forehead starts the countdown.
+// before the time runs out. Between rounds, tilting it left or right (like a
+// steering wheel) picks the deck, and holding it steady starts the countdown.
+// It all comes from the gyro board: the board has no button.
 //
 // Plain C with whole-number maths only and no ESP-IDF headers, so the tests can
 // run it on a computer and the website's copy (src/guess/guessCore.ts) draws
@@ -43,7 +44,7 @@
 #define GUESS_MARKS "!'&?,.:-+/()\""
 
 // The timings, in ms.
-#define GUESS_START_MS 1200   // held to the forehead this long starts a round
+#define GUESS_START_MS 2000   // held steady this long starts a round
 #define GUESS_COUNT_MS 3000   // the countdown: 3, 2, 1
 #define GUESS_GESTURE_MS 120  // tipped this long is a got-it or a pass
 #define GUESS_FLASH_MS 700    // "GOT IT!" or "PASS" stays this long
@@ -51,9 +52,11 @@
 #define GUESS_PAGE_MS 3000    // the score shows each page of words this long
 #define GUESS_IDLE_MS 60000   // and goes back to the decks after this long
 
-// Gestures, in degrees the screen faces up (+) or down (-) from upright.
+// Gestures, in degrees the screen faces up (+) or down (-) from upright, and
+// tilts in its own plane (+ right side lower).
 #define GUESS_TIP_DEG 45   // past this, face down is a got-it and face up a pass
-#define GUESS_LEVEL_DEG 20 // and it has to come back within this before the next
+#define GUESS_TILT_DEG 35  // tilted this far left or right is the previous or next deck
+#define GUESS_LEVEL_DEG 20 // and it has to come back within this (both ways) before the next
 
 typedef struct {
     const uint8_t *data; // the payload, kept by the caller while the game runs
@@ -69,7 +72,7 @@ typedef struct {
 bool guess_parse(const uint8_t *payload, size_t len, guess_deck_t *deck);
 
 typedef enum {
-    GUESS_MENU,      // a deck's name: the button picks another, the forehead starts
+    GUESS_MENU,      // a deck's name: tilting picks another, holding steady starts
     GUESS_COUNTDOWN, // 3, 2, 1
     GUESS_PLAY,      // a word
     GUESS_GOT,       // a flash: got it
@@ -89,7 +92,8 @@ typedef struct {
     int word;            // the word showing, in the deck
     uint8_t got[GUESS_MAX_KEPT], passed[GUESS_MAX_KEPT];
     int got_n, passed_n; // all of them, though only GUESS_MAX_KEPT are kept
-    int held;            // how it's held: 0 between, 1 level, 2 face down, 3 face up
+    int held;            // how it's held: 0 between, 1 level, 2 face down, 3 face up,
+                         // 4 tilted right, 5 tilted left
     uint32_t held_since;
     bool ready;          // back level since the last got-it or pass
     bool gyro;           // a reading has come from the gyro
@@ -98,12 +102,11 @@ typedef struct {
 
 void guess_init(guess_t *g, const guess_deck_t *deck, uint32_t seed);
 
-// The button: another deck, or a pass mid-round, or back to the decks.
-void guess_button(guess_t *g, uint32_t now_ms);
-
 // Moves the game on to `now_ms`, the screen facing `facing` degrees up (+) or
-// down (-) from upright, or GUESS_NO_FACING.
-void guess_tick(guess_t *g, uint32_t now_ms, int facing);
+// down (-) from upright, or GUESS_NO_FACING, and tilted `tilt` degrees in its
+// own plane (+ right side lower). Between rounds a tilt picks the deck; after
+// one it goes back to the decks.
+void guess_tick(guess_t *g, uint32_t now_ms, int facing, int tilt);
 
 // Changes whenever the picture does: draw again only then.
 uint32_t guess_key(const guess_t *g, uint32_t now_ms);
