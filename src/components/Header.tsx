@@ -14,6 +14,10 @@ const COPY: Record<PageId, { tagline: string; subtitle: string }> = {
     tagline: 'A shot counter: every tip of the glass counts one.',
     subtitle: 'The beer sloshes with each tip and the screen gets groggier as the count climbs. Set or reset the count here.',
   },
+  forehead: {
+    tagline: 'Forehead: a guessing game on your screen.',
+    subtitle: 'Hold it to your forehead while your friends describe the word. Tip it down when you get it, up to pass. Pick decks, or make your own.',
+  },
   proximity: {
     tagline: 'See how near your other boards are.',
     subtitle: 'Pair boards once by holding them together. After that each one shows how far the others are, by radio, wherever they go.',

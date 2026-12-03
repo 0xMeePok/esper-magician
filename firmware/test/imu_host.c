@@ -5,6 +5,7 @@
 //   place PLACE TURN AX AY AZ    -> TIP LEAN RISE: upright as the place says, and how far
 //                                   it's tipped the way that counts there; or "none"
 //   tipped TIP WAS PLACE         -> 1 or 0
+//   facing AX AY AZ              -> degrees the screen faces up (+) or down (-), or "none"
 //   unpack B0 .. B13 (hex)       -> AX AY AZ TEMP GX GY GZ
 //   name WHO (hex)               -> the chip's name
 #include <stdio.h>
@@ -47,6 +48,17 @@ int main(void)
                 printf("%d %d %d\n", imu_tip(&t, place), t.lean, t.rise);
             } else {
                 printf("none\n");
+            }
+        } else if (strcmp(word, "facing") == 0) {
+            int16_t accel[3];
+            for (int k = 0; k < 3; k++) {
+                accel[k] = (int16_t)strtol(strtok(NULL, " \n"), NULL, 10);
+            }
+            int facing = imu_facing(accel);
+            if (facing == IMU_NO_FACING) {
+                printf("none\n");
+            } else {
+                printf("%d\n", facing);
             }
         } else if (strcmp(word, "tipped") == 0) {
             int tip = atoi(strtok(NULL, " \n"));

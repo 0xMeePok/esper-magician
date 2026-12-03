@@ -69,6 +69,12 @@ typedef struct {
 // False when the reading is no use: nothing, falling, or shaken hard.
 bool imu_tilt(const int16_t accel[3], const int32_t up[3], int turn, imu_tilt_t *out);
 
+// Degrees the screen faces up (+) or down (-) from standing upright: 90 is
+// straight up, -90 face down. IMU_NO_FACING if the reading is no use. The
+// guessing game reads it (guess_core.h).
+#define IMU_NO_FACING 1000
+int imu_facing(const int16_t accel[3]);
+
 // How far it's tipped the way that counts in `place` (degrees; 0 when it's
 // tipped some other way).
 int imu_tip(const imu_tilt_t *t, int place);

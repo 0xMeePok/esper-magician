@@ -116,6 +116,18 @@ bool imu_tilt(const int16_t accel[3], const int32_t up[3], int turn, imu_tilt_t 
     return true;
 }
 
+int imu_facing(const int16_t accel[3])
+{
+    float a[3] = {accel[0], accel[1], accel[2]};
+    float la = length(a);
+    if (la < IMU_ONE_G / 4 || la > IMU_ONE_G * 19 / 10) {
+        return IMU_NO_FACING;
+    }
+    float s = a[2] / la; // Z points the way the screen faces
+    s = s > 1 ? 1 : s < -1 ? -1 : s;
+    return (int)lroundf(asinf(s) * 180 / PI_F);
+}
+
 int imu_tip(const imu_tilt_t *t, int place)
 {
     switch (place) {

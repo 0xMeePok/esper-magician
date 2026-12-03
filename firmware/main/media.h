@@ -34,6 +34,10 @@ int media_brightness(void);
 // True when the loaded picture is an animation (a GIF, or a design).
 bool media_is_animated(void);
 
+// The board's button, for what's loaded if it uses it itself (the guessing
+// game): true if it took it, else the main loop steps through the pictures.
+bool media_button(void);
+
 // Draws the loaded picture, or the first frame of an animation, centred on
 // the background colour. For an animation, `delay_ms` gets how long to show
 // the first frame; for a still picture it is 0.

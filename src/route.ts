@@ -5,6 +5,7 @@ export const PAGES = [
   { id: 'pictures', path: '/', label: 'Pictures' },
   { id: 'text', path: '/text', label: 'Text' },
   { id: 'shots', path: '/shots', label: 'Shots' },
+  { id: 'forehead', path: '/forehead', label: 'Forehead' },
   { id: 'boards', path: '/boards', label: 'Boards' },
   { id: 'proximity', path: '/proximity', label: 'Proximity' },
 ] as const

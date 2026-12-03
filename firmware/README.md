@@ -65,6 +65,19 @@ The proximity screen (media kind 6, `main/near_core.h`) shows the board's
 paired boards on a radar and in a list. The "near ..." commands are in
 `main/near.h`.
 
+**Forehead** (media kind 7, `main/guess_core.h`) is a guessing game for the
+gyro board. The website's Forehead page sends decks of words (three built in,
+and any the person makes) with a round length and which way the screen is
+held. Held sideways on a forehead, facing out, it shows a word for friends to
+describe; tipped face down past 45° it counts the word got, face up past 45°
+a pass, and it has to come back within 20° before the next. The button picks
+a deck between rounds and passes during one; held upright to the forehead for
+1.2 s it counts down 3, 2, 1. When the time's up it shows the score, and the
+words got and passed, a page every 3 s. Words are drawn in the same 5 x 7 dot
+font as the clock: capitals, digits and `! ' & ? , . : - + / ( ) "`. The log
+says what happens ("guess: got ELEPHANT (got 3, passed 1)", "guess: round
+over: got 7, passed 3").
+
 A text design from the website's Text page (media kind 3, see
 `main/scene_format.h`) is a background plus up to 32 sprites: pictures with
 see-through edges that the player moves and blinks itself, redrawing only what
@@ -101,7 +114,9 @@ connect its VCC to 5V.
 
 Plus a push button between **GPIO 33** (38-pin) or **GPIO 16** (30-pin) and
 **GND**. No resistor is needed, because the firmware turns on the pin's
-built-in pull-up. The 30-pin breadboard wiring is in `wiring-30pin-breadboard.png`
+built-in pull-up. Each press goes in the log ("button pressed"), and
+`button ?` over USB says whether the pin reads pressed right now, to check the
+wiring: hold the button and ask. The 30-pin breadboard wiring is in `wiring-30pin-breadboard.png`
 at the top of the repo.
 
 For the shot counter, a **gyro board**: an MPU-9250, 6500 or 9255 board
@@ -194,7 +209,9 @@ main/
 ├── imu_core.c       how far it's tipped, which way, and whether that's a shot where it's placed (plain C, tested on a computer)
 ├── clock.c          the digital clock on the screen: keeps time once told it, redraws only what changes
 ├── clock_core.c     the clock's face and calendar (plain C, tested on a computer)
-├── serial_cmd.c     "shots N", "shots drink N", "shots turn N", "shots place N", "shots?", "imu ?" and "time MS OFFSET" from the website over USB
+├── guess_screen.c   Forehead, the guessing game, on the screen: the gyro and the button for it, redrawn when it changes
+├── guess_core.c     the game's rules, its gestures and its picture (plain C, tested on a computer)
+├── serial_cmd.c     "shots N", "shots drink N", "shots turn N", "shots place N", "shots?", "imu ?", "button ?" and "time MS OFFSET" from the website over USB
 ├── gif_decoder.c    streaming GIF decoder (plain C, tested on a computer)
 ├── network.c        Wi-Fi station, setup hotspot, mDNS name esper-xxxxxx.local, Improv over USB
 ├── dns.c            answers every name with the screen while the setup hotspot is on

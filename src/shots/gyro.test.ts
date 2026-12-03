@@ -116,6 +116,17 @@ describe.skipIf(!hasCompiler)('the gyro, for the shot counter', () => {
     }
   })
 
+  it('says how far the screen faces up or down, for the guessing game', () => {
+    expect(ask([`facing ${G} 0 0`, `facing 0 0 ${G}`, `facing 0 0 ${-G}`, `facing ${cos(30)} 0 ${sin(30)}`, `facing ${cos(50)} 0 ${-sin(50)}`, 'facing 0 0 100'])).toEqual([
+      '0', // upright on a forehead
+      '90', // lying on the table, face up
+      '-90',
+      '30', // tipped back: towards a pass
+      '-50', // tipped forward: a got-it
+      'none',
+    ])
+  })
+
   it('reads the chip’s registers and names it', () => {
     expect(ask(['unpack 40 00 FF 38 00 05 0C 80 FF FF 00 41 80 00'])).toEqual(['16384 -200 5 3200 -1 65 -32768'])
     expect(ask(['name 71', 'name 70', 'name 73', 'name 68', 'name 12'])).toEqual(['MPU-9250', 'MPU-6500', 'MPU-9255', 'MPU-6050', 'MPU (unknown kind)'])
