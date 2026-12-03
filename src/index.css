@@ -254,6 +254,18 @@ input {
   cursor: pointer;
 }
 
+/* How the screen stands, under the examples while one is picked. */
+.example-turn {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 16px;
+}
+
+.example-turn .helper {
+  margin: 0;
+}
+
 /* The callout's own words, under the examples while it is picked. */
 .callout-fields {
   display: flex;

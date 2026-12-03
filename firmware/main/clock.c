@@ -15,7 +15,7 @@
 
 static const char *TAG = "clock";
 
-#define BAND_ROWS 80
+#define BAND_PIXELS (80 * CLOCK_W) // 80 rows upright, 42 sideways
 #define ASK_EVERY_MS 5000 // while it doesn't know the time, it says so this often
 
 // The time: set over USB, then counted on from the ESP32's own timer.
@@ -27,6 +27,7 @@ static int s_offset_min;
 
 static bool s_open;
 static bool s_twelve;
+static int s_turn; // how the screen stands (clock_core.h)
 static uint16_t *s_band;
 static clock_face_t s_shown;
 static bool s_shown_dots;
@@ -78,11 +79,13 @@ esp_err_t clock_open(const esp_partition_t *part, uint32_t offset, uint32_t leng
     ESP_RETURN_ON_FALSE(length >= sizeof(payload), ESP_ERR_INVALID_SIZE, TAG, "too short");
     ESP_RETURN_ON_ERROR(esp_partition_read(part, offset, payload, sizeof(payload)), TAG, "read");
     int offset_min = 0;
-    int twelve = clock_parse(payload, sizeof(payload), &offset_min);
+    int turn = 0;
+    int twelve = clock_parse(payload, sizeof(payload), &offset_min, &turn);
     ESP_RETURN_ON_FALSE(twelve >= 0, ESP_ERR_INVALID_STATE, TAG, "not a clock");
-    s_band = malloc(BAND_ROWS * CLOCK_W * sizeof(uint16_t));
+    s_band = malloc(BAND_PIXELS * sizeof(uint16_t));
     ESP_RETURN_ON_FALSE(s_band, ESP_ERR_NO_MEM, TAG, "no memory");
     s_twelve = twelve == 1;
+    s_turn = turn;
     s_open = true;
     return ESP_OK;
 }
@@ -99,12 +102,16 @@ static void face_now(clock_face_t *f, bool *dots)
     *dots = ms % 1000 < 500; // on for the first half of each second
 }
 
+// Draws the clock's rows [top, bottom), a band at a time, each turned onto the
+// screen the way it stands.
 static esp_err_t draw_rows(const clock_face_t *f, bool dots, int top, int bottom)
 {
-    for (int y = top; y < bottom; y += BAND_ROWS) {
-        int rows = bottom - y < BAND_ROWS ? bottom - y : BAND_ROWS;
-        clock_render(f, dots, y, rows, s_band);
-        ESP_RETURN_ON_ERROR(screen_draw(0, y, CLOCK_W, rows, s_band), TAG, "draw");
+    const int per_band = BAND_PIXELS / clock_width(s_turn);
+    for (int y = top; y < bottom; y += per_band) {
+        int rows = bottom - y < per_band ? bottom - y : per_band;
+        clock_place_t at = clock_place(s_turn, y, rows);
+        clock_render(f, dots, s_turn, y, rows, s_band + at.start, at.row_step, at.x_step);
+        ESP_RETURN_ON_ERROR(screen_draw(at.x, at.y, at.w, at.h, s_band), TAG, "draw");
     }
     return ESP_OK;
 }
@@ -133,8 +140,8 @@ esp_err_t clock_show(uint32_t *delay_ms)
 {
     ESP_RETURN_ON_FALSE(s_open, ESP_ERR_INVALID_STATE, TAG, "not open");
     face_now(&s_shown, &s_shown_dots);
-    ESP_RETURN_ON_ERROR(draw_rows(&s_shown, s_shown_dots, 0, CLOCK_H), TAG, "draw");
-    ESP_LOGI(TAG, "drew clock %dx%d", CLOCK_W, CLOCK_H);
+    ESP_RETURN_ON_ERROR(draw_rows(&s_shown, s_shown_dots, 0, clock_height(s_turn)), TAG, "draw");
+    ESP_LOGI(TAG, "drew clock %dx%d, turn %d", clock_width(s_turn), clock_height(s_turn), s_turn);
     if (!s_shown.known) {
         ask_for_time(esp_timer_get_time());
     }
@@ -150,7 +157,7 @@ esp_err_t clock_next(uint32_t *delay_ms)
     face_now(&f, &dots);
     if (f.known != s_shown.known) {
         // Told the time (or forgot it): everything changes.
-        ESP_RETURN_ON_ERROR(draw_rows(&f, dots, 0, CLOCK_H), TAG, "draw");
+        ESP_RETURN_ON_ERROR(draw_rows(&f, dots, 0, clock_height(s_turn)), TAG, "draw");
     } else {
         // Only what changed, so the rest of the screen stays still.
         bool changed[CLOCK_PARTS] = {
@@ -163,7 +170,7 @@ esp_err_t clock_next(uint32_t *delay_ms)
         for (int part = 0; part < CLOCK_PARTS; part++) {
             if (changed[part]) {
                 int top, bottom;
-                clock_part_rows((clock_part_t)part, &top, &bottom);
+                clock_part_rows(s_turn, (clock_part_t)part, &top, &bottom);
                 ESP_RETURN_ON_ERROR(draw_rows(&f, dots, top, bottom), TAG, "draw");
             }
         }

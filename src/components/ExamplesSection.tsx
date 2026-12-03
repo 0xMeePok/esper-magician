@@ -1,7 +1,11 @@
 import { useRef, useState, type KeyboardEvent } from 'react'
+import type { ClockTurn } from '../clock/clockCore.ts'
 import { examples, nextExampleIndex, ON_THE_SCREEN, SELECTED } from '../examples.ts'
+import { setExampleTurn, useExampleTurn } from '../exampleTurn.ts'
 import type { ItemStatus } from '../flash/onScreen.ts'
+import { ORIENTATION_CHOICES, type Orientation } from '../text/design.ts'
 import CalloutFields from './CalloutFields.tsx'
+import { Choice } from './text/controls.tsx'
 
 type ExamplesSectionProps = {
   selectedId: string | null
@@ -13,6 +17,7 @@ type ExamplesSectionProps = {
 export default function ExamplesSection({ selectedId, statusFor, onSelect }: ExamplesSectionProps) {
   const [focusIndex, setFocusIndex] = useState(0)
   const rows = useRef<Array<HTMLDivElement | null>>([])
+  const turn = useExampleTurn()
 
   function onKeyDown(event: KeyboardEvent<HTMLDivElement>) {
     const target =
@@ -88,6 +93,17 @@ export default function ExamplesSection({ selectedId, statusFor, onSelect }: Exa
           )
         })}
       </div>
+      {selectedId ? (
+        <div className="example-turn">
+          <Choice
+            label="How the screen stands"
+            value={`${turn * 90}` as `${Orientation}`}
+            options={ORIENTATION_CHOICES}
+            onChange={(value) => setExampleTurn((Number(value) / 90) as ClockTurn)}
+          />
+          <p className="helper">The clock and the callout are laid out for it, so they read the right way up.</p>
+        </div>
+      ) : null}
       {selectedId === 'callout' ? <CalloutFields /> : null}
     </section>
   )

@@ -427,19 +427,23 @@ function pick(candidates: Candidate[]): CalloutOp[] {
 }
 
 /**
- * Where everything goes on the screen. With a QR code: the code along the bottom, as big as
- * scans well, and the picture, name and description above it. Without one: everything centred,
- * the picture big. Sizes step down until the words fit; words that still don't fit end in an
- * ellipsis rather than running off the screen.
+ * Where everything goes on the screen, `size` turned the way it stands (wider than tall when it's
+ * on its side). With a QR code: the code along the bottom (beside the words on its side), as big
+ * as scans well, and the picture, name and description in the rest. Without one: everything
+ * centred, the picture big (beside the words on its side). Sizes step down until the words fit;
+ * words that still don't fit end in an ellipsis rather than running off the screen.
  */
 export function layoutCallout(measure: Measure, size: Size, content: CalloutContent): CalloutOp[] {
-  return content.qr?.ok ? layoutWithQr(measure, size, content, content.qr) : layoutCentred(measure, size, content)
+  const wide = size.width > size.height
+  if (content.qr?.ok) return wide ? layoutWideWithQr(measure, size, content, content.qr) : layoutWithQr(measure, size, content, content.qr)
+  return wide ? layoutWide(measure, size, content) : layoutCentred(measure, size, content)
 }
 
 type Step = { avatar: number; name: TextStyle; nameLines: number; description: TextStyle }
+type Area = { left: number; top: number; width: number; height: number }
 
 /** Picture, name, a short rule and the description, centred one under another in `area`. */
-function stacked(measure: Measure, area: { left: number; top: number; width: number; height: number }, content: CalloutContent, step: Step, gaps: { avatar: number; rule: number }): Candidate {
+function stacked(measure: Measure, area: Area, content: CalloutContent, step: Step, gaps: { avatar: number; rule: number }): Candidate {
   const centre = area.left + area.width / 2
   const name = textOp(measure, 'name', content.name || ' ', step.name, { x: centre, width: area.width, maxLines: step.nameLines, align: 'center' })
   const ruled = gaps.rule > 0
@@ -464,6 +468,51 @@ function stacked(measure: Measure, area: { left: number; top: number; width: num
   return { ops, name, description }
 }
 
+/** The picture beside the name, and the description under both, in the middle of `area`. */
+function besideName(measure: Measure, area: Area, content: CalloutContent, step: Step, gap: number): Candidate {
+  const nameX = area.left + step.avatar + 10
+  const name = textOp(measure, 'name', content.name || ' ', step.name, { x: nameX, width: area.left + area.width - nameX, maxLines: step.nameLines, align: 'left' })
+  const header = Math.max(step.avatar, textHeight(name))
+  const description = textOp(measure, 'description', content.description, step.description, {
+    x: area.left,
+    width: area.width,
+    maxLines: Math.max(0, Math.floor((area.height - header - gap) / step.description.line)),
+    align: 'left',
+  })
+  const total = header + (description.lines.length ? gap + textHeight(description) : 0)
+  const top = area.top + Math.max(0, Math.round((area.height - total) / 2))
+  const ops: CalloutOp[] = [
+    { kind: 'avatar', x: area.left, y: top + Math.round((header - step.avatar) / 2), size: step.avatar },
+    { ...name, y: top + Math.round((header - textHeight(name)) / 2) },
+  ]
+  if (description.lines.length) ops.push({ ...description, y: top + header + gap })
+  return { ops, name, description }
+}
+
+/** The picture on the left, and the name, a short rule and the description beside it. */
+function besideWords(measure: Measure, area: Area, content: CalloutContent, step: Step): Candidate {
+  const gap = 16
+  const x = area.left + step.avatar + gap
+  const width = area.left + area.width - x
+  const name = textOp(measure, 'name', content.name || ' ', step.name, { x, width, maxLines: step.nameLines, align: 'left' })
+  const above = textHeight(name) + 10 + 4 + 10
+  const description = textOp(measure, 'description', content.description, step.description, {
+    x,
+    width,
+    maxLines: Math.max(0, Math.floor((area.height - above) / step.description.line)),
+    align: 'left',
+  })
+  const words = above + textHeight(description)
+  let top = area.top + Math.max(0, Math.round((area.height - words) / 2))
+  const ops: CalloutOp[] = [{ kind: 'avatar', x: area.left, y: area.top + Math.round((area.height - step.avatar) / 2), size: step.avatar }]
+  ops.push({ ...name, y: top })
+  top += textHeight(name)
+  ops.push({ kind: 'bar', x, y: top + 10, width: 40, height: 4 })
+  top += 24
+  if (description.lines.length) ops.push({ ...description, y: top })
+  return { ops, name, description }
+}
+
 function layoutCentred(measure: Measure, size: Size, content: CalloutContent): CalloutOp[] {
   const padding = 16
   const area = { left: padding, top: padding, width: size.width - padding * 2, height: size.height - padding * 2 }
@@ -475,49 +524,61 @@ function layoutCentred(measure: Measure, size: Size, content: CalloutContent): C
   return pick(steps.map((step) => stacked(measure, area, content, step, { avatar: 14, rule: 10 })))
 }
 
+/** On its side, with no code: the picture on the left, the words beside it. */
+function layoutWide(measure: Measure, size: Size, content: CalloutContent): CalloutOp[] {
+  const padding = 16
+  const area = { left: padding, top: padding, width: size.width - padding * 2, height: size.height - padding * 2 }
+  const steps: Step[] = [
+    { avatar: content.picture ? 104 : 72, name: { size: 24, line: 30, weight: 700 }, nameLines: 2, description: { size: 16, line: 22, weight: 400 } },
+    { avatar: content.picture ? 88 : 64, name: { size: 22, line: 27, weight: 700 }, nameLines: 2, description: { size: 15, line: 20, weight: 400 } },
+    { avatar: content.picture ? 72 : 56, name: { size: 20, line: 24, weight: 700 }, nameLines: 3, description: { size: 14, line: 18, weight: 400 } },
+    { avatar: content.picture ? 64 : 48, name: { size: 18, line: 22, weight: 700 }, nameLines: 3, description: { size: 13, line: 16, weight: 400 } },
+  ]
+  return pick(steps.map((step) => besideWords(measure, area, content, step)))
+}
+
+// The picture beside the name saves height for the description; a long name goes under it.
+const BESIDE: Step[] = [
+  { avatar: 56, name: { size: 18, line: 22, weight: 700 }, nameLines: 2, description: { size: 14, line: 18, weight: 400 } },
+  { avatar: 48, name: { size: 16, line: 20, weight: 700 }, nameLines: 3, description: { size: 13, line: 16, weight: 400 } },
+  { avatar: 40, name: { size: 15, line: 19, weight: 700 }, nameLines: 3, description: { size: 13, line: 16, weight: 400 } },
+]
+const UNDER: Step = { avatar: 44, name: { size: 16, line: 20, weight: 700 }, nameLines: 2, description: { size: 13, line: 16, weight: 400 } }
+
+/** The words in `area`, laid out to go with the code. */
+function nextToCode(measure: Measure, area: Area, content: CalloutContent, code: CalloutOp): CalloutOp[] {
+  const candidates = BESIDE.map((step) => besideName(measure, area, content, step, 8))
+  candidates.push(stacked(measure, area, content, UNDER, { avatar: 6, rule: 0 }))
+  return [...pick(candidates), code]
+}
+
+const qrOp = (qr: Extract<QrResult, { ok: true }>, x: number, y: number, panel: number): CalloutOp => ({
+  kind: 'qr',
+  x,
+  y,
+  size: panel,
+  scale: qr.scale,
+  modules: qr.modules,
+})
+
 function layoutWithQr(measure: Measure, size: Size, content: CalloutContent, qr: Extract<QrResult, { ok: true }>): CalloutOp[] {
   const margin = 8
   const gap = 8
   const panel = (qr.modules.length + QR_QUIET * 2) * qr.scale
-  const code: CalloutOp = {
-    kind: 'qr',
-    x: Math.floor((size.width - panel) / 2),
-    y: size.height - margin - panel,
-    size: panel,
-    scale: qr.scale,
-    modules: qr.modules,
-  }
-  const room = code.y - gap - margin
-  // The picture beside the name saves height for the description; a long name goes under it.
-  const beside: Step[] = [
-    { avatar: 56, name: { size: 18, line: 22, weight: 700 }, nameLines: 2, description: { size: 14, line: 18, weight: 400 } },
-    { avatar: 48, name: { size: 16, line: 20, weight: 700 }, nameLines: 3, description: { size: 13, line: 16, weight: 400 } },
-    { avatar: 40, name: { size: 15, line: 19, weight: 700 }, nameLines: 3, description: { size: 13, line: 16, weight: 400 } },
-  ]
-  const candidates = beside.map((step): Candidate => {
-    const nameX = margin + step.avatar + 10
-    const name = textOp(measure, 'name', content.name || ' ', step.name, { x: nameX, width: size.width - nameX - margin, maxLines: step.nameLines, align: 'left' })
-    const header = Math.max(step.avatar, textHeight(name))
-    const description = textOp(measure, 'description', content.description, step.description, {
-      x: margin,
-      width: size.width - margin * 2,
-      maxLines: Math.max(0, Math.floor((room - header - gap) / step.description.line)),
-      align: 'left',
-    })
-    const total = header + (description.lines.length ? gap + textHeight(description) : 0)
-    // The words sit in the middle of the space above the code.
-    const top = margin + Math.max(0, Math.round((room - total) / 2))
-    const ops: CalloutOp[] = [
-      { kind: 'avatar', x: margin, y: top + Math.round((header - step.avatar) / 2), size: step.avatar },
-      { ...name, y: top + Math.round((header - textHeight(name)) / 2) },
-    ]
-    if (description.lines.length) ops.push({ ...description, y: top + header + gap })
-    return { ops: [...ops, code], name, description }
-  })
-  const under: Step = { avatar: 44, name: { size: 16, line: 20, weight: 700 }, nameLines: 2, description: { size: 13, line: 16, weight: 400 } }
-  const centred = stacked(measure, { left: margin, top: margin, width: size.width - margin * 2, height: room }, content, under, { avatar: 6, rule: 0 })
-  candidates.push({ ...centred, ops: [...centred.ops, code] })
-  return pick(candidates)
+  const code = qrOp(qr, Math.floor((size.width - panel) / 2), size.height - margin - panel, panel)
+  const area = { left: margin, top: margin, width: size.width - margin * 2, height: code.y - gap - margin }
+  return nextToCode(measure, area, content, code)
+}
+
+/** On its side: the code on the right, as tall as the screen allows, and the words to its left. */
+function layoutWideWithQr(measure: Measure, size: Size, content: CalloutContent, qr: Extract<QrResult, { ok: true }>): CalloutOp[] {
+  const margin = 8
+  const gap = 10
+  const panel = (qr.modules.length + QR_QUIET * 2) * qr.scale
+  // The white square may come closer to the edge than the margin: its own quiet zone is margin enough.
+  const code = qrOp(qr, size.width - Math.min(margin, Math.floor((size.height - panel) / 2)) - panel, Math.floor((size.height - panel) / 2), panel)
+  const area = { left: margin, top: margin, width: code.x - gap - margin, height: size.height - margin * 2 }
+  return nextToCode(measure, area, content, code)
 }
 
 // ---- Drawing ----
@@ -606,14 +667,28 @@ export function drawCallout(
   }
 }
 
-/** The callout as a PNG at the screen's size, to be sent like any other still. */
-export async function calloutPicture(size: Size): Promise<Blob> {
+/**
+ * The callout as a PNG at the screen's size (upright), to be sent like any other still. `turn` is
+ * how the screen stands (exampleTurn.ts): it is laid out that way up, then turned onto the screen.
+ */
+export async function calloutPicture(size: Size, turn = 0): Promise<Blob> {
   await loadCalloutPicture()
-  const canvas = new OffscreenCanvas(size.width, size.height)
-  const context = canvas.getContext('2d')
+  const sideways = (turn & 1) === 1
+  const read = sideways ? { width: size.height, height: size.width } : size
+  const drawn = new OffscreenCanvas(read.width, read.height)
+  const context = drawn.getContext('2d')
   if (!context) throw new Error('No 2D canvas in this browser.')
-  drawCallout(context, size, calloutText(), calloutQr(), calloutPictureNow())
-  return canvas.convertToBlob({ type: 'image/png' })
+  drawCallout(context, read, calloutText(), calloutQr(), calloutPictureNow())
+  if ((turn & 3) === 0) return drawn.convertToBlob({ type: 'image/png' })
+  const screen = new OffscreenCanvas(size.width, size.height)
+  const onScreen = screen.getContext('2d')
+  if (!onScreen) throw new Error('No 2D canvas in this browser.')
+  // Turned left (pins on the right), the callout's top-left is the screen's top-right; and so on.
+  const [x, y] = [[0, 0], [size.width, 0], [size.width, size.height], [0, size.height]][turn & 3]!
+  onScreen.translate(x!, y!)
+  onScreen.rotate(((turn & 3) * Math.PI) / 2)
+  onScreen.drawImage(drawn, 0, 0)
+  return screen.convertToBlob({ type: 'image/png' })
 }
 
 /** Words for screen readers: what the callout shows. */
