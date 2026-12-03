@@ -17,6 +17,8 @@ beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   // happy-dom can't decode pictures: a stand-in.
   vi.stubGlobal('createImageBitmap', async (blob: Blob) => ({ width: 300, height: 200, close() {}, size: blob.size }))
+  // The callout is on the Screens page.
+  window.history.replaceState(null, '', '/screens')
 })
 
 afterEach(() => {
@@ -26,6 +28,7 @@ afterEach(() => {
   }
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  window.history.replaceState(null, '', '/')
 })
 
 const PNG_SIGNATURE = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]

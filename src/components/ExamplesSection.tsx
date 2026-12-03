@@ -48,7 +48,7 @@ export default function ExamplesSection({ selectedId, statusFor, onSelect }: Exa
 
   return (
     <section className="panel" aria-labelledby="examples-heading">
-      <h2 id="examples-heading">Examples</h2>
+      <h2 id="examples-heading">Screens</h2>
       <div
         className="example-options"
         role="radiogroup"

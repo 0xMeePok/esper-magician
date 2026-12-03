@@ -9,6 +9,8 @@ type BoardScreenProps = {
   screen: ShownScreen
   state?: ViewportState
   libraryHasItems?: boolean
+  /** What the empty screen suggests, in place of uploading (the Screens page). */
+  emptyHelper?: string
   /** Rendered under the caption, outside the screen's pixels (the Crop control). */
   cropControl?: ReactNode
 }
@@ -29,10 +31,12 @@ export default function BoardScreen({
   screen,
   state = { status: 'empty' },
   libraryHasItems = false,
+  emptyHelper,
   cropControl,
 }: BoardScreenProps) {
   const statusId = useId()
-  const announcement = viewportAnnouncement(state, libraryHasItems)
+  const announcement =
+    state.status === 'empty' && emptyHelper ? { kind: 'helper' as const, text: emptyHelper } : viewportAnnouncement(state, libraryHasItems)
 
   return (
     <figure className="board-screen" style={screenStyle(screen)}>

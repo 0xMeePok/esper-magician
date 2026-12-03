@@ -9,9 +9,10 @@ export const BEZEL_WIDTH = VIEWPORT_WIDTH + BEZEL_FRAME * 2
 export const VIEWPORT_LABEL = 'Screen preview'
 export const SCREEN_CAPTION = 'Your screen (170 \u00d7 320)'
 export const EMPTY_MESSAGE = 'Nothing on the screen yet.'
-export const EMPTY_HELPER = 'Pick an example or upload a picture.'
-export const EMPTY_HELPER_WITH_UPLOADS =
-  'Pick an example, upload a picture, or choose a saved upload.'
+export const EMPTY_HELPER = 'Upload a picture or GIF.'
+export const EMPTY_HELPER_WITH_UPLOADS = 'Upload a picture or GIF, or choose a saved upload.'
+/** The Screens page has only the ready-made screens to pick from. */
+export const SCREENS_EMPTY_HELPER = 'Pick a screen to see it here.'
 export const LOADING_MESSAGE = 'Loading\u2026'
 export const OPENING_MESSAGE = 'Opening your file\u2026'
 

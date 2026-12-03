@@ -32,7 +32,8 @@ export const FLASH_COPY = {
   screenPageHelper: 'Opens a small window served by your screen, for browsers that can’t reach it from this page.',
   needsChrome:
     "Installing over USB needs Chrome, Edge or Brave on a computer. A screen that already has the ESPER firmware doesn't need it: connect to it over Wi-Fi instead.",
-  nothing: 'Pick an example or upload a picture first.',
+  nothing: 'Upload a picture or pick a saved one first.',
+  nothingScreen: 'Pick a screen first.',
   preparing: 'Getting your picture ready…',
   installing: 'Installing on your screen…',
   sendingWifi: 'Sending over Wi-Fi…',

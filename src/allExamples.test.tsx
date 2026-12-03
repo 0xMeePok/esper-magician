@@ -32,6 +32,8 @@ beforeEach(() => {
   localStorage.clear()
   resetCalloutText()
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  // The examples are on the Screens page.
+  window.history.replaceState(null, '', '/screens')
 })
 
 afterEach(() => {
@@ -42,6 +44,7 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
+  window.history.replaceState(null, '', '/')
 })
 
 async function mountApp() {

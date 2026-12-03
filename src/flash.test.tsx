@@ -157,6 +157,7 @@ afterEach(() => {
   setFlashDriver()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
+  window.history.replaceState(null, '', '/')
 })
 
 async function settle(ms = 40) {
@@ -165,7 +166,9 @@ async function settle(ms = 40) {
   })
 }
 
-async function mount() {
+/** Mounts the site on a page: Pictures by default, or the Screens page for the examples. */
+async function mount(path: '/' | '/screens' = '/') {
+  window.history.replaceState(null, '', path)
   const container = document.createElement('div')
   document.body.append(container)
   root = createRoot(container)
@@ -236,7 +239,7 @@ describe('put it on my screen (ASH-19)', () => {
         boardOutput: () => ['I (480) media: Clock, 16 bytes, CRC 0x01020304 OK', 'I (520) clock: needs the time: connect over USB', ''].join('\r\n'),
       }),
     )
-    const container = await mount()
+    const container = await mount('/screens')
     const clock = [...container.querySelectorAll('[role="radio"]')].find((row) => row.textContent?.includes('Digital clock'))
     await click(clock)
     await settle()
@@ -254,7 +257,7 @@ describe('put it on my screen (ASH-19)', () => {
 
   it('lays the clock on its side when the screen stands that way, and says so when it sends it', async () => {
     setFlashDriver(fakeDriver())
-    const container = await mount()
+    const container = await mount('/screens')
     const clock = [...container.querySelectorAll('[role="radio"]')].find((row) => row.textContent?.includes('Digital clock'))
     await click(clock)
     const canvas = () => container.querySelector<HTMLCanvasElement>('.example-canvas')!
@@ -345,14 +348,15 @@ describe('put it on my screen (ASH-19)', () => {
   it('clears "Done" when another item is picked', async () => {
     localStorage.setItem(DEVICE_STORAGE_KEY, JSON.stringify({ url: URLS[0], localUrl: null, savedAt: 1 }))
     setFlashDriver(fakeDriver())
-    const container = await mount()
-    await upload(container)
+    const container = await mount('/screens')
+    const row = (title: string) => [...container.querySelectorAll('[role="radio"]')].find((node) => node.textContent?.includes(title))
+    await click(row('Digital clock'))
+    await settle()
     await click(wifiButton())
     await settle()
     expect(flashText()).toContain(FLASH_COPY.done)
 
-    const callout = [...container.querySelectorAll('[role="radio"]')].find((row) => row.textContent?.includes('Callout'))
-    await click(callout)
+    await click(row('Callout'))
     await settle()
     expect(flashText()).not.toContain(FLASH_COPY.done)
   })
