@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it } from 'vitest'
-import { ART_H, ART_PERIOD_MS, ART_W, artPhase, placementFrame } from './placementArt.ts'
+import { ART_H, ART_PERIOD_MS, ART_W, artPhase, placementFrame, screenFace } from './placementArt.ts'
 import { PLACES } from './shotsCore.ts'
 
 const differs = (a: Uint8ClampedArray, b: Uint8ClampedArray) => a.some((v, i) => v !== b[i])
@@ -29,9 +29,47 @@ describe('the placement scenes', () => {
       // Held still, it shows the tipped moment.
       expect(differs(placementFrame(place, 0, 0, true), tipped)).toBe(false)
     }
-    // Lying flat or standing, it tips one way, then the other.
-    expect(differs(placementFrame('standing', 0, 1800), placementFrame('standing', 0, ART_PERIOD_MS + 1800))).toBe(true)
-    // Standing sideways, the screen in the scene stands sideways too.
-    expect(differs(placementFrame('standing', 0, 0), placementFrame('standing', 1, 0))).toBe(true)
+    // Lying flat, it tips one way, then the other.
+    expect(differs(placementFrame('flat', 0, 1800), placementFrame('flat', 0, ART_PERIOD_MS + 1800))).toBe(true)
+    // On the side of a head, the screen in the scene stands sideways when it does; left and right differ.
+    expect(differs(placementFrame('left', 0, 0), placementFrame('left', 1, 0))).toBe(true)
+    expect(differs(placementFrame('left', 0, 0), placementFrame('right', 0, 0))).toBe(true)
+  })
+
+  it('draws the worn screen with its pins where the turn puts them, and its beer the right way up', () => {
+    expect(screenFace(0)).toEqual([
+      'kkkkkkkk',
+      'kbbbbbbk',
+      'kbssssbk',
+      'kbssssbk',
+      'kbwwwwbk',
+      'kbaaaabk',
+      'kbaaaabk',
+      'kbAAAAbk',
+      'kbbbbbbk',
+      'kdydydyk',
+      'kkkkkkkk',
+    ])
+    expect(screenFace(1)).toEqual([
+      'kkkkkkkkkkk',
+      'kbbbbbbbbdk',
+      'kbssssssbyk',
+      'kbwwwwwwbdk',
+      'kbaaaaaabyk',
+      'kbAAAAAAbdk',
+      'kbbbbbbbbyk',
+      'kkkkkkkkkkk',
+    ])
+    // Pins on the left: the same picture, the pins down the other edge.
+    expect(screenFace(3)).toEqual([
+      'kkkkkkkkkkk',
+      'kdbbbbbbbbk',
+      'kybssssssbk',
+      'kdbwwwwwwbk',
+      'kybaaaaaabk',
+      'kdbAAAAAAbk',
+      'kybbbbbbbbk',
+      'kkkkkkkkkkk',
+    ])
   })
 })

@@ -77,41 +77,47 @@ describe.skipIf(!hasCompiler)('the gyro, for the shot counter', () => {
   })
 
   // `place PLACE TURN AX AY AZ` answers how far it's tipped the way that counts there, then the slopes.
-  // Standing up, on a head or on a cup, upright is the screen standing with its picture's top up (+X).
+  // On your head (forehead, left side, right side), upright is the screen standing with its picture's top
+  // up (+X), facing out.
   it('lying flat, counts a tip any way', () => {
     expect(ask([`place 0 0 0 ${sin(30)} ${cos(30)}`, `place 0 0 ${sin(50)} 0 ${cos(50)}`])).toEqual(['30 148 0', '50 0 -305'])
   })
 
-  it('standing up, counts only tipping it left or right', () => {
+  it('on your forehead, counts only your head going back, not nods, turns or leaning sideways', () => {
     expect(
       ask([
-        `place 1 0 ${G} 0 0`, // standing still
-        `place 1 0 ${cos(50)} ${sin(50)} 0`, // rocked 50° to the right
-        `place 1 0 ${cos(60)} 0 ${sin(60)}`, // leaned 60° back: not a shot, though the level rises
-        `place 1 0 0 ${-G} 0`, // on its side, right side up
-        `place 1 1 0 ${-G} 0`, // the same, but it stands sideways that way: standing still
-      ]),
-    ).toEqual(['0 0 0', '50 305 0', '0 0 443', '90 -512 0', '0 0 0'])
-  })
-
-  it('on your head, counts only tipping it back, not nods, turns or leaning sideways', () => {
-    expect(
-      ask([
-        `place 2 0 ${cos(50)} 0 ${sin(50)}`, // head back 50°: the screen faces up
-        `place 2 0 ${cos(50)} 0 ${-sin(50)}`, // a nod forward
-        `place 2 0 ${cos(50)} ${sin(50)} 0`, // leaning sideways
-        `place 2 0 ${G} 0 0`, // looking ahead (a turn of the head changes nothing it can feel)
+        `place 1 0 ${cos(50)} 0 ${sin(50)}`, // head back 50°: the screen faces up
+        `place 1 0 ${cos(50)} 0 ${-sin(50)}`, // a nod forward
+        `place 1 0 ${cos(50)} ${sin(50)} 0`, // leaning sideways
+        `place 1 0 ${G} 0 0`, // looking ahead (a turn of the head changes nothing it can feel)
       ]),
     ).toEqual(['50 0 305', '0 0 -305', '0 305 0', '0 0 0'])
   })
 
-  it('on your cup, counts a tip any way, but it takes 60°', () => {
-    expect(ask([`place 3 0 ${cos(70)} 0 ${sin(70)}`])).toEqual(['70 0 512'])
-    expect(ask(['tipped 59 0 3', 'tipped 60 0 3', 'tipped 41 1 3', 'tipped 40 1 3'])).toEqual(['0', '1', '1', '0'])
+  it('on the left side of your head, counts your head going back: the picture turns, its right side going down', () => {
+    expect(
+      ask([
+        `place 2 0 ${cos(50)} ${sin(50)} 0`, // head back 50°: your face, on the picture's left, rises
+        `place 2 0 ${cos(50)} ${-sin(50)} 0`, // a nod forward
+        `place 2 0 ${cos(50)} 0 ${sin(50)}`, // leaning your head to that side: the screen faces up
+        `place 2 0 ${G} 0 0`, // looking ahead
+        `place 2 1 ${sin(50)} ${-cos(50)} 0`, // head back, the screen worn sideways, pins on the right
+      ]),
+    ).toEqual(['50 305 0', '0 -305 0', '0 0 305', '0 0 0', '50 305 0'])
   })
 
-  it('tips at 45°, and stands back up below 30°, elsewhere', () => {
-    for (const place of [0, 1, 2]) {
+  it('on the right side of your head, counts your head going back: the picture’s left side going down', () => {
+    expect(
+      ask([
+        `place 3 0 ${cos(50)} ${-sin(50)} 0`, // head back 50°: your face, on the picture's right, rises
+        `place 3 0 ${cos(50)} ${sin(50)} 0`, // a nod forward
+        `place 3 0 ${cos(50)} 0 ${-sin(50)}`, // leaning your head the other way
+      ]),
+    ).toEqual(['50 -305 0', '0 305 0', '0 0 -305'])
+  })
+
+  it('tips at 45°, and comes back below 30°, wherever it goes', () => {
+    for (const place of [0, 1, 2, 3]) {
       expect(ask([`tipped 44 0 ${place}`, `tipped 45 0 ${place}`, `tipped 31 1 ${place}`, `tipped 30 1 ${place}`])).toEqual(['0', '1', '1', '0'])
     }
   })

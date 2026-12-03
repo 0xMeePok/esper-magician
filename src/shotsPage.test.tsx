@@ -181,16 +181,16 @@ describe('Shots page', () => {
     await mount()
     await click(radio('tequila'))
     await click(radio('90'))
-    await click(radio('head'))
+    await click(radio('forehead'))
     const canvas = document.querySelector<HTMLCanvasElement>('.shots-preview__canvas')!
     expect([canvas.width, canvas.height]).toEqual([320, 170])
-    expect(document.body.textContent).toContain('tequila, sideways ↺, on your head, starting from 5')
+    expect(document.body.textContent).toContain('tequila, sideways ↺, on your forehead, starting from 5')
     await click(button(FLASH_COPY.sendUsb))
     await settle(80)
     expect(written).not.toBeNull()
     expect(readMediaHeader(written!)?.kind).toBe('shots')
-    expect(parseShots(written!.subarray(MEDIA_HEADER_BYTES))).toEqual({ count: 5, drink: 1, turn: 1, place: 2 })
-    expect(JSON.parse(localStorage.getItem('esper-magician:shots-look')!)).toEqual({ drink: 1, turn: 1, place: 2 })
+    expect(parseShots(written!.subarray(MEDIA_HEADER_BYTES))).toEqual({ count: 5, drink: 1, turn: 1, place: 1 })
+    expect(JSON.parse(localStorage.getItem('esper-magician:shots-look')!)).toEqual({ drink: 1, turn: 1, place: 1 })
   })
 
   it('asks where the screen goes, and says which tilt counts there', async () => {
@@ -198,13 +198,17 @@ describe('Shots page', () => {
     const options = [...document.querySelectorAll<HTMLLabelElement>('.placement-option')]
     expect(options.map((option) => option.querySelector('.placement-option__label')?.textContent)).toEqual([
       'Lying flat',
-      'Standing up',
-      'On your head',
-      'On your cup',
+      'On your forehead',
+      'On the left side of your head',
+      'On the right side of your head',
     ])
     expect(radio('flat').checked).toBe(true)
-    expect(options[2]!.textContent).toContain('Tip your head back past 45°')
-    expect(options[2]!.textContent).toContain('Nods, turns and leaning sideways don’t count.')
+    for (const option of options.slice(1)) {
+      expect(option.textContent).toContain('Tip your head back past 45°')
+      expect(option.textContent).toContain('Nods, turns and leaning sideways don’t count.')
+    }
+    // Nothing stands on a table or a cup any more.
+    expect(document.body.textContent).not.toMatch(/standing up|on your cup/i)
     expect(options.every((option) => option.querySelector('canvas.placement-option__art'))).toBe(true)
     // Nothing about a tilt switch any more: only the gyro board.
     expect(document.body.textContent).not.toMatch(/tilt switch/i)
@@ -228,18 +232,18 @@ describe('Shots page', () => {
     // The drink, the way up and the placement go live too, and the page follows what the screen says it shows.
     await click(radio('cognac'))
     await click(radio('270'))
-    await click(radio('cup'))
+    await click(radio('right'))
     expect(sent).toEqual(['shots 1', 'shots drink 2', 'shots turn 3', 'shots place 3'])
-    await act(async () => screenSays!('I (5300) shots: drink cocktail, turn 2, place standing\r\n'))
+    await act(async () => screenSays!('I (5300) shots: drink cocktail, turn 2, place left\r\n'))
     await settle()
     expect(radio('cocktail').checked).toBe(true)
     expect(radio('180').checked).toBe(true)
-    expect(radio('standing').checked).toBe(true)
+    expect(radio('left').checked).toBe(true)
     expect(sent).toHaveLength(4)
     // Older firmware doesn't say where it goes: the page keeps what it had.
     await act(async () => screenSays!('I (5400) shots: drink beer, turn 2\r\n'))
     await settle()
-    expect(radio('standing').checked).toBe(true)
+    expect(radio('left').checked).toBe(true)
 
     await act(async () => screenSays!('W (6000) shots: not showing the shot counter: send it from the Shots page first\r\n'))
     await settle()

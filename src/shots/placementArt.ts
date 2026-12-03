@@ -1,7 +1,8 @@
 /**
  * Little pixel-art scenes for the Shots page's placement picker: the screen (with its ESP32 and gyro
- * board behind it) lying flat, standing up, on someone's head and on a cup, each acting out the one tilt
- * that counts there as a shot. Drawn here, a pixel at a time, so they rotate with crisp pixels.
+ * board behind it) lying flat, on someone's forehead, and on the left or right side of their head, each
+ * acting out the one tilt that counts there as a shot. Drawn here, a pixel at a time, so they rotate
+ * with crisp pixels.
  */
 import type { PlaceId, Turn } from './shotsCore.ts'
 
@@ -31,34 +32,11 @@ const PALETTE: Readonly<Record<string, Rgb>> = {
   m: [200, 84, 80], // mouth
   p: [240, 156, 150], // cheek
   x: [64, 66, 78], // strap
-  c: [196, 222, 238], // glass
-  C: [150, 182, 204], // glass, shaded
   S: [92, 128, 176], // shirt
-  n: [120, 124, 140], // stand
 }
 
 const SKY_TOP: Rgb = [236, 232, 248]
 const SKY_BOTTOM: Rgb = [218, 212, 238]
-
-// The screen from the front, upright, its pins along the bottom.
-const DEVICE_FRONT = [
-  'kkkkkkkkkk',
-  'kbbbbbbbbk',
-  'kbssssssbk',
-  'kbsssWssbk',
-  'kbssWWssbk',
-  'kbsssWssbk',
-  'kbsssWssbk',
-  'kbssWWWsbk',
-  'kbwwwwwwbk',
-  'kbaaaaaabk',
-  'kbaaaaaabk',
-  'kbaAaaaabk',
-  'kbAAAAAAbk',
-  'kbbbbbbbbk',
-  'kdydydydyk',
-  'kkkkkkkkkk',
-] as const
 
 // Edge on, standing up, the screen facing right.
 const DEVICE_SIDE = ['kkk', ...Array<string>(12).fill('dba'), 'kkk'] as const
@@ -88,27 +66,85 @@ const HEAD = [
   '......hhhhh.......',
 ] as const
 
-const SHOULDERS = ['...SSSSSSSSSSS...', '.SSSSSSSSSSSSSSS.', 'SSSSSSSSSSSSSSSSS'] as const
-
-// A glass of beer with the screen strapped to its far side, facing out.
-const CUP = [
-  '....c........c..',
-  'kkk.cwwwwwwwwc..',
-  'abd.cwaaaaaaac..',
-  'abd.caaaaaaaac..',
-  'abdxxxxxxxxxxx..',
-  'abd.caaaaaaaacCC',
-  'abd.caaaaaaaac.C',
-  'abd.caaaaaaaac.C',
-  'abd.cAAAAAAAAcCC',
-  'abdxxxxxxxxxxx..',
-  'abd.cAAAAAAAAc..',
-  'kkk.cAAAAAAAAc..',
-  '....cAAAAAAAAc..',
-  '.....cccccccc...',
+// The same head with nothing on its forehead, an ear showing, and a strap round it: the screen goes on
+// over the ear (screenFace), facing whoever's beside you.
+const SIDE_HEAD = [
+  '......rrrrr.......',
+  '....rrrrrrrrr.....',
+  '...rrrrrrrrrrr....',
+  '..rrrrrrrrrrrrr...',
+  '..rrrrrrrrrrrrrr..',
+  '.rrrrrrrrrrrhhhh..',
+  '.xxxxxxxxxxxxxxxx.',
+  '.rrrrrrhhhhhhhhhh.',
+  '.rrrrrhhhhhhhhhhh.',
+  '.rrrrhhHHhhhhhhhh.',
+  '.rrrrhHhhHhhhhhhh.',
+  '.rrrHhHhhHhhhehhh.',
+  '.rrrHHhHHhhhhhhhhh',
+  '..rrHhhhhhhhhhhhhh',
+  '..rrhhhhhhhhpphhh.',
+  '...rhhhhhhhhhhmm..',
+  '....hhhhhhhhhhhh..',
+  '.....hhhhhhhhhh...',
+  '......hhhhhhh.....',
+  '......hhhhh.......',
+  '......hhhhh.......',
 ] as const
 
-const STAND = ['..n..', '.nnn.', 'nnnnn'] as const
+const SHOULDERS = ['...SSSSSSSSSSS...', '.SSSSSSSSSSSSSSS.', 'SSSSSSSSSSSSSSSSS'] as const
+
+/**
+ * The screen seen face on, small enough to wear: its pins along the edge the turn puts them on, and the
+ * picture (a glass of beer) the right way up whichever way it's turned, as the player draws it.
+ */
+export function screenFace(turn: Turn): string[] {
+  const sideways = turn % 2 === 1
+  const w = sideways ? 11 : 8
+  const h = sideways ? 8 : 11
+  const rows = Array.from({ length: h }, () => Array<string>(w).fill('k'))
+  // Inside the outline: the pin strip along one edge, the bezel round the rest, the picture within.
+  let [left, top, right, bottom] = [1, 1, w - 2, h - 2]
+  const pins = (x: number, y: number, k: number) => (rows[y]![x] = k % 2 === 0 ? 'd' : 'y')
+  if (turn === 0) for (let x = left; x <= right; x++) pins(x, bottom, x - left)
+  if (turn === 1) for (let y = top; y <= bottom; y++) pins(right, y, y - top)
+  if (turn === 2) for (let x = left; x <= right; x++) pins(x, top, x - left)
+  if (turn === 3) for (let y = top; y <= bottom; y++) pins(left, y, y - top)
+  if (turn === 0) bottom--
+  if (turn === 1) right--
+  if (turn === 2) top++
+  if (turn === 3) left++
+  const tall = bottom - top - 1
+  const foam = Math.max(1, tall - 4)
+  for (let y = top; y <= bottom; y++) {
+    for (let x = left; x <= right; x++) {
+      const i = y - top - 1
+      const edge = y === top || y === bottom || x === left || x === right
+      rows[y]![x] = edge ? 'b' : i === tall - 1 ? 'A' : i > foam ? 'a' : i === foam ? 'w' : 's'
+    }
+  }
+  return rows.map((row) => row.join(''))
+}
+
+/** `rows` with `over` laid on top at (x0, y0), where it has a pixel. */
+function overlay(rows: readonly string[], over: readonly string[], x0: number, y0: number): string[] {
+  return rows.map((row, y) =>
+    [...row].map((ch, x) => {
+      const o = over[y - y0]?.[x - x0]
+      return o && o !== '.' ? o : ch
+    }).join(''),
+  )
+}
+
+/** A head side on with the screen over its ear, facing the way `facing` says. */
+function sideHead(facing: 'left' | 'right', turn: Turn): string[] {
+  const face = screenFace(turn)
+  const head = facing === 'right' ? [...SIDE_HEAD] : SIDE_HEAD.map((row) => [...row].reverse().join(''))
+  // Over the ear, its middle a little behind the eye.
+  const cx = facing === 'right' ? 7 : SIDE_HEAD[0].length - 1 - 7
+  const cy = 8
+  return overlay(head, face, cx - Math.floor(face[0]!.length / 2), cy - Math.floor(face.length / 2))
+}
 
 const PLUS = ['.#.', '###', '.#.'] as const
 const ONE = ['.#.', '##.', '.#.', '.#.', '###'] as const
@@ -200,7 +236,7 @@ export function placementFrame(place: PlaceId, turn: Turn, tMs: number, still = 
     for (let x = 0; x < ART_W; x++) put(c, x, y, rgb)
   }
   const { amount, counted, go } = still ? { amount: 1, counted: true, go: 0 } : artPhase(tMs)
-  const side = go % 2 === 0 ? 1 : -1 // lying flat or standing, it tips one way, then the other
+  const side = go % 2 === 0 ? 1 : -1 // lying flat, it tips one way, then the other
 
   switch (place) {
     case 'flat': {
@@ -210,26 +246,20 @@ export function placementFrame(place: PlaceId, turn: Turn, tMs: number, still = 
       else turned(c, DEVICE_SIDE, 0, DEVICE_SIDE.length, 31, 28, -90 + 45 * amount)
       break
     }
-    case 'standing': {
-      table(c, 31)
-      sprite(c, STAND, 22, 28)
-      // On a stand, rocking to one side, then the other; turned the way the screen stands.
-      const base = turn === 1 ? -90 : turn === 2 ? 180 : turn === 3 ? 90 : 0
-      const foot: [number, number] =
-        turn === 1 ? [0, 8] : turn === 2 ? [5, 0] : turn === 3 ? [10, 8] : [5, DEVICE_FRONT.length]
-      turned(c, DEVICE_FRONT, foot[0], foot[1], 24.5, 28, base + 40 * side * amount)
-      break
-    }
-    case 'head': {
+    case 'forehead': {
       sprite(c, SHOULDERS, 14, 33)
       // Head back, as when knocking a shot back: the screen on the forehead faces up.
       turned(c, HEAD, 8.5, 20.5, 23.5, 33, -45 * amount)
       break
     }
-    case 'cup': {
-      table(c, 31)
-      // Tipped over its far edge towards whoever's drinking.
-      turned(c, CUP, 13.5, 14, 30.5, 31, 60 * amount)
+    case 'left':
+    case 'right': {
+      sprite(c, SHOULDERS, 14, 33)
+      // Seen from beside you, the screen facing out: your head going back turns it in its own plane,
+      // your face (on the left of the scene when it's on your left side) rising.
+      const head = sideHead(place === 'right' ? 'right' : 'left', turn)
+      const neck = place === 'right' ? 8.5 : SIDE_HEAD[0].length - 8.5
+      turned(c, head, neck, 20.5, 23.5, 33, (place === 'right' ? -45 : 45) * amount)
       break
     }
   }

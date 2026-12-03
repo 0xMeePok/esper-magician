@@ -15,9 +15,9 @@ void imu_unpack(const uint8_t r[IMU_REGS], imu_sample_t *out)
 
 const imu_place_t IMU_PLACE[IMU_PLACES] = {
     {45, 30, 60},  // lying flat
-    {45, 30, 60},  // standing up
-    {45, 30, 300}, // on your head: a glance up is quicker than a shot
-    {60, 40, 200}, // on your cup
+    {45, 30, 300}, // on your forehead: a glance up is quicker than a shot
+    {45, 30, 300}, // on the left side of your head
+    {45, 30, 300}, // on the right side
 };
 
 // The picture's top in the chip's axes standing up, for each of the turns.
@@ -131,11 +131,13 @@ int imu_facing(const int16_t accel[3])
 int imu_tip(const imu_tilt_t *t, int place)
 {
     switch (place) {
-    case IMU_STANDING:
-        return t->roll < 0 ? -t->roll : t->roll;
-    case IMU_HEAD:
+    case IMU_FOREHEAD:
         return t->pitch > 0 ? t->pitch : 0;
-    default: // lying flat, or on a cup: any way
+    case IMU_LEFT: // your face is on the picture's left as it's seen: back, it rises
+        return t->roll > 0 ? t->roll : 0;
+    case IMU_RIGHT:
+        return t->roll < 0 ? -t->roll : 0;
+    default: // lying flat: any way
         return t->angle;
     }
 }

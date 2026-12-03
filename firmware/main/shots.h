@@ -27,8 +27,8 @@ bool shots_showing(void);
 
 // From the USB commands (any task): set the count, the drink (0 beer, 1
 // tequila, 2 cognac, 3 blue cocktail), the way up (quarter turns, as in
-// shots_core.h) or the placement (0 lying flat, 1 standing up, 2 on your head,
-// 3 on your cup: imu_core.h), or report them in the log.
+// shots_core.h) or the placement (0 lying flat, 1 on your forehead, 2 on the
+// left side of your head, 3 on the right side: imu_core.h), or report them in the log.
 void shots_request_count(int count);
 void shots_request_drink(int drink);
 void shots_request_turn(int turn);

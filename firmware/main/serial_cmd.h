@@ -2,7 +2,7 @@
 //   shots N        set the shot counter to N (0..999)
 //   shots drink N  pour another drink (0 beer, 1 tequila, 2 cognac, 3 blue cocktail)
 //   shots turn N   stand it another way up (quarter turns, see shots_core.h)
-//   shots place N  where it goes: which tilts count (0 flat, 1 standing, 2 head, 3 cup)
+//   shots place N  where it goes: which tilts count (0 flat, 1 forehead, 2 left, 3 right of your head)
 //   shots?         say the count, drink and way up in the log
 //   imu ...        the gyro board, if there is one (imu.h)
 //   time MS OFF    the time now (milliseconds since 1970, UTC) and the
