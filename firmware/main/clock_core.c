@@ -55,59 +55,125 @@ static const char *const MONTHS[12] = {"JAN", "FEB", "MAR", "APR", "MAY", "JUN",
 
 typedef struct {
     int top, scale, step; // letters are 5 x 7 dots of `scale` pixels, `step` apart
+    int middle;           // the x the line is centred on
 } line_t;
 
-static const line_t HOURS = {24, 10, 60};
-static const line_t MINUTES = {124, 10, 60};
-static const line_t DETAIL = {214, 5, 30};
-static const line_t DATE_1 = {264, 3, 18};
-static const line_t DATE_2 = {292, 3, 18};
-#define DOTS_TOP 104
 #define DOTS_SIZE 10
 
-void clock_part_rows(clock_part_t part, int *top, int *bottom)
+typedef struct {
+    int w, h;
+    line_t hours, minutes, detail, date_1, date_2;
+    bool one_date_line; // the day and the date on one line, in date_1
+    int dots_x[2], dots_y[2];
+} layout_t;
+
+// Upright: hours over minutes, the separator's dots side by side between them.
+static const layout_t TALL = {
+    .w = CLOCK_W,
+    .h = CLOCK_H,
+    .hours = {24, 10, 60, 85},
+    .minutes = {124, 10, 60, 85},
+    .detail = {214, 5, 30, 85},
+    .date_1 = {264, 3, 18, 85},
+    .date_2 = {292, 3, 18, 85},
+    .dots_x = {70, 90},
+    .dots_y = {104, 104},
+};
+
+// Sideways: hours and minutes side by side with the dots one over the other
+// between them, the seconds (or AM/PM) under, then the day and date on a line.
+static const layout_t WIDE = {
+    .w = CLOCK_H,
+    .h = CLOCK_W,
+    .hours = {16, 10, 60, 80},
+    .minutes = {16, 10, 60, 240},
+    .detail = {100, 4, 24, 160},
+    .date_1 = {138, 3, 18, 160},
+    .date_2 = {138, 3, 18, 160},
+    .one_date_line = true,
+    .dots_x = {155, 155},
+    .dots_y = {30, 62},
+};
+
+static const layout_t *layout(int turn)
 {
+    return turn & 1 ? &WIDE : &TALL;
+}
+
+int clock_width(int turn)
+{
+    return layout(turn)->w;
+}
+
+int clock_height(int turn)
+{
+    return layout(turn)->h;
+}
+
+static void line_rows(const line_t *line, int *top, int *bottom)
+{
+    *top = line->top;
+    *bottom = line->top + 7 * line->scale;
+}
+
+void clock_part_rows(int turn, clock_part_t part, int *top, int *bottom)
+{
+    const layout_t *l = layout(turn);
     switch (part) {
     case CLOCK_HOURS:
-        *top = HOURS.top;
-        *bottom = HOURS.top + 7 * HOURS.scale;
+        line_rows(&l->hours, top, bottom);
         break;
     case CLOCK_DOTS:
-        *top = DOTS_TOP;
-        *bottom = DOTS_TOP + DOTS_SIZE;
+        *top = l->dots_y[0] < l->dots_y[1] ? l->dots_y[0] : l->dots_y[1];
+        *bottom = (l->dots_y[0] > l->dots_y[1] ? l->dots_y[0] : l->dots_y[1]) + DOTS_SIZE;
         break;
     case CLOCK_MINUTES:
-        *top = MINUTES.top;
-        *bottom = MINUTES.top + 7 * MINUTES.scale;
+        line_rows(&l->minutes, top, bottom);
         break;
     case CLOCK_DETAIL:
-        *top = DETAIL.top;
-        *bottom = DETAIL.top + 7 * DETAIL.scale;
+        line_rows(&l->detail, top, bottom);
         break;
     default:
-        *top = DATE_1.top;
-        *bottom = DATE_2.top + 7 * DATE_2.scale;
+        *top = l->date_1.top;
+        *bottom = l->date_2.top + 7 * l->date_2.scale;
         break;
+    }
+}
+
+clock_place_t clock_place(int turn, int y0, int rows)
+{
+    const int W = CLOCK_W, H = CLOCK_H;
+    switch (turn & 3) {
+    case 1: // sideways, pins on the right: the clock's top-left is the screen's top-right
+        return (clock_place_t){W - y0 - rows, 0, rows, H, rows - 1, -1, rows};
+    case 2: // upside down
+        return (clock_place_t){0, H - y0 - rows, W, rows, rows * W - 1, -W, -1};
+    case 3: // sideways, pins on the left: the clock's top-left is the screen's bottom-left
+        return (clock_place_t){y0, 0, rows, H, (H - 1) * rows, 1, -rows};
+    default:
+        return (clock_place_t){0, y0, W, rows, 0, W, 1};
     }
 }
 
 // ---- The payload ----
 
-int clock_parse(const uint8_t *p, size_t len, int *offset_min)
+int clock_parse(const uint8_t *p, size_t len, int *offset_min, int *turn)
 {
     if (len < CLOCK_PAYLOAD_BYTES || memcmp(p, "CLOK", 4) != 0 || (p[4] | p[5] << 8) != 1) {
         return -1;
     }
     *offset_min = (int16_t)(p[8] | p[9] << 8);
+    *turn = p[7] & 3;
     return p[6] ? 1 : 0;
 }
 
-void clock_pack(bool twelve, int offset_min, uint32_t sent, uint8_t out[CLOCK_PAYLOAD_BYTES])
+void clock_pack(bool twelve, int turn, int offset_min, uint32_t sent, uint8_t out[CLOCK_PAYLOAD_BYTES])
 {
     memset(out, 0, CLOCK_PAYLOAD_BYTES);
     memcpy(out, "CLOK", 4);
     out[4] = 1;
     out[6] = twelve ? 1 : 0;
+    out[7] = (uint8_t)(turn & 3);
     out[8] = (uint8_t)(offset_min & 0xFF);
     out[9] = (uint8_t)((offset_min >> 8) & 0xFF);
     for (int i = 0; i < 4; i++) {
@@ -144,7 +210,7 @@ void clock_face_at(int64_t local_s, bool twelve, clock_face_t *f)
 
 // ---- Drawing ----
 
-static void draw_text(const char *text, const line_t *line, uint16_t colour, int y, uint16_t *row)
+static void draw_text(const char *text, const line_t *line, uint16_t colour, int y, int w, uint16_t *row, int x_step)
 {
     int r = y - line->top;
     if (r < 0 || r >= 7 * line->scale) {
@@ -153,7 +219,7 @@ static void draw_text(const char *text, const line_t *line, uint16_t colour, int
     r /= line->scale;
     int n = (int)strlen(text);
     int width = n * line->step - (line->step - 5 * line->scale);
-    int x0 = (CLOCK_W - width) / 2;
+    int x0 = (2 * line->middle - width) / 2;
     for (int k = 0; k < n; k++) {
         const uint8_t *g = glyph(text[k]);
         if (!g) {
@@ -165,8 +231,8 @@ static void draw_text(const char *text, const line_t *line, uint16_t colour, int
             }
             int from = x0 + k * line->step + c * line->scale;
             for (int x = from; x < from + line->scale; x++) {
-                if (x >= 0 && x < CLOCK_W) {
-                    row[x] = colour;
+                if (x >= 0 && x < w) {
+                    row[x * x_step] = colour;
                 }
             }
         }
@@ -185,10 +251,11 @@ static void two_digits(int v, bool leading_zero, char out[3])
     out[2] = '\0';
 }
 
-void clock_render(const clock_face_t *f, bool dots, int y0, int rows, uint16_t *out)
+void clock_render(const clock_face_t *f, bool dots, int turn, int y0, int rows, uint16_t *out, int row_step, int x_step)
 {
+    const layout_t *l = layout(turn);
     char hours[3] = "--", minutes[3] = "--", detail[3] = "";
-    char date1[12] = "SET TIME", date2[12] = "OVER USB";
+    char date1[24] = "SET TIME", date2[12] = "OVER USB";
     if (f->known) {
         int h = f->hour;
         if (f->twelve) {
@@ -208,26 +275,34 @@ void clock_render(const clock_face_t *f, bool dots, int y0, int rows, uint16_t *
         strcat(date2, " ");
         strcat(date2, MONTHS[f->month]);
     }
+    if (l->one_date_line) {
+        strcat(date1, " ");
+        strcat(date1, date2);
+    }
+    const int n = l->h - 1;
     for (int r = 0; r < rows; r++) {
         int y = y0 + r;
-        uint16_t *row = out + r * CLOCK_W;
-        uint16_t bg = RGB((10 * (CLOCK_H - 1 - y) + 18 * y) / (CLOCK_H - 1), (14 * (CLOCK_H - 1 - y) + 24 * y) / (CLOCK_H - 1),
-                          (28 * (CLOCK_H - 1 - y) + 44 * y) / (CLOCK_H - 1));
-        for (int x = 0; x < CLOCK_W; x++) {
-            row[x] = bg;
+        uint16_t *row = out + r * row_step;
+        uint16_t bg = RGB((10 * (n - y) + 18 * y) / n, (14 * (n - y) + 24 * y) / n, (28 * (n - y) + 44 * y) / n);
+        for (int x = 0; x < l->w; x++) {
+            row[x * x_step] = bg;
         }
-        draw_text(hours, &HOURS, DIGITS, y, row);
-        draw_text(minutes, &MINUTES, DIGITS, y, row);
-        draw_text(detail, &DETAIL, ACCENT, y, row);
-        draw_text(date1, &DATE_1, DATE, y, row);
-        draw_text(date2, &DATE_2, DATE, y, row);
-        // The separator: two dots side by side, on for the first half of each second.
-        if (dots && f->known && y >= DOTS_TOP && y < DOTS_TOP + DOTS_SIZE) {
-            for (int x = 70; x < 80; x++) {
-                row[x] = ACCENT;
-            }
-            for (int x = 90; x < 100; x++) {
-                row[x] = ACCENT;
+        draw_text(hours, &l->hours, DIGITS, y, l->w, row, x_step);
+        draw_text(minutes, &l->minutes, DIGITS, y, l->w, row, x_step);
+        draw_text(detail, &l->detail, ACCENT, y, l->w, row, x_step);
+        draw_text(date1, &l->date_1, DATE, y, l->w, row, x_step);
+        if (!l->one_date_line) {
+            draw_text(date2, &l->date_2, DATE, y, l->w, row, x_step);
+        }
+        // The separator: two dots, on for the first half of each second.
+        if (dots && f->known) {
+            for (int k = 0; k < 2; k++) {
+                if (y < l->dots_y[k] || y >= l->dots_y[k] + DOTS_SIZE) {
+                    continue;
+                }
+                for (int x = l->dots_x[k]; x < l->dots_x[k] + DOTS_SIZE; x++) {
+                    row[x * x_step] = ACCENT;
+                }
             }
         }
     }

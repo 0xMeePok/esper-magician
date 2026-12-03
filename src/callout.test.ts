@@ -58,9 +58,12 @@ function rect(op: CalloutOp) {
   return { left, top: op.y, right: left + width, bottom: op.y + height }
 }
 
-function inBounds(op: CalloutOp) {
+/** The screen on its side, as the callout is laid out for it. */
+const SIDEWAYS = { width: SCREEN.height, height: SCREEN.width }
+
+function inBounds(op: CalloutOp, size: { width: number; height: number } = SCREEN) {
   const { left, top, right, bottom } = rect(op)
-  return left >= 0 && top >= 0 && right <= SCREEN.width && bottom <= SCREEN.height
+  return left >= 0 && top >= 0 && right <= size.width && bottom <= size.height
 }
 
 function overlap(a: CalloutOp, b: CalloutOp) {
@@ -143,11 +146,16 @@ describe('the callout layout', () => {
     }
   }
 
-  it.each(cases)('keeps everything on the screen without overlapping: %s', (_, content) => {
-    const ops = layoutCallout(measure, SCREEN, content)
+  const sizes = cases.flatMap(([name, content]) => [
+    [`upright, ${name}`, SCREEN, content] as const,
+    [`on its side, ${name}`, SIDEWAYS, content] as const,
+  ])
+
+  it.each(sizes)('keeps everything on the screen without overlapping: %s', (_, size, content) => {
+    const ops = layoutCallout(measure, size, content)
     expect(ops.find((op) => op.kind === 'avatar')).toBeTruthy()
     expect(ops.some((op) => op.kind === 'qr')).toBe(Boolean(content.qr?.ok))
-    for (const op of ops) expect(inBounds(op), JSON.stringify({ ...op, modules: undefined })).toBe(true)
+    for (const op of ops) expect(inBounds(op, size), JSON.stringify({ ...op, modules: undefined })).toBe(true)
     for (const [index, op] of ops.entries()) {
       for (const other of ops.slice(index + 1)) expect(overlap(op, other), `${op.kind} and ${other.kind}`).toBe(false)
     }
@@ -157,6 +165,21 @@ describe('the callout layout', () => {
       // Readable on a 1.9-inch screen.
       expect(Number(/(\d+)px/.exec(op.font)![1])).toBeGreaterThanOrEqual(13)
     }
+  })
+
+  it('on its side, puts the picture beside the words and the QR code beside both', () => {
+    const plain = layoutCallout(measure, SIDEWAYS, { name: 'Alex', description: CALLOUT_DEFAULT.description, picture: true, qr: null })
+    const avatar = rect(plain.find((op) => op.kind === 'avatar')!)
+    const words = plain.filter((op) => op.kind === 'text').map(rect)
+    expect(words.every((word) => word.left >= avatar.right)).toBe(true)
+    expect(plain.filter((op) => op.kind === 'text').every((op) => !op.truncated)).toBe(true)
+
+    const withQr = layoutCallout(measure, SIDEWAYS, { name: 'Alex', description: CALLOUT_DEFAULT.description, picture: true, qr: calloutQrCode('example.com') })
+    const code = rect(withQr.find((op) => op.kind === 'qr')!)
+    expect(withQr.filter((op) => op.kind !== 'qr').every((op) => rect(op).right <= code.left)).toBe(true)
+    // As big as it is upright: it scans just as well.
+    const upright = rect(layoutCallout(measure, SCREEN, calloutContent(CALLOUT_DEFAULT, { on: true, link: 'example.com' }, null)).find((op) => op.kind === 'qr')!)
+    expect(code.right - code.left).toBe(upright.right - upright.left)
   })
 
   it('shows short words whole, and ends long ones in an ellipsis rather than dropping them', () => {

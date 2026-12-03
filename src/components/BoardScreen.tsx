@@ -1,10 +1,12 @@
 import { useId, type CSSProperties, type ReactNode } from 'react'
-import type { Screen } from '../screens.ts'
 import Viewport from './Viewport.tsx'
 import { viewportAnnouncement, type ViewportState } from './viewportState.ts'
 
+/** The screen's pixels as shown, which may be turned from how it is built (an example on its side). */
+type ShownScreen = { width: number; height: number; bezelCaption: string }
+
 type BoardScreenProps = {
-  screen: Screen
+  screen: ShownScreen
   state?: ViewportState
   libraryHasItems?: boolean
   /** Rendered under the caption, outside the screen's pixels (the Crop control). */
@@ -16,7 +18,7 @@ type ScreenStyle = CSSProperties & {
   '--screen-height': string
 }
 
-function screenStyle(screen: Screen): ScreenStyle {
+function screenStyle(screen: ShownScreen): ScreenStyle {
   return {
     '--screen-width': `${screen.width}px`,
     '--screen-height': `${screen.height}px`,

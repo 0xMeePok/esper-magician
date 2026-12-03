@@ -16,6 +16,7 @@ import { exampleById } from './examples.ts'
 import { FLASH_COPY } from './flash/copy.ts'
 import type { FlashSource } from './flash/deviceAsset.ts'
 import { calloutPicture } from './callout.ts'
+import { exampleTurn, turnedSize, useExampleTurn } from './exampleTurn.ts'
 import { usesTwelveHourClock } from './clock.ts'
 import { packClock } from './clock/clockCore.ts'
 import { CLOCK_TYPE } from './flash/mediaImage.ts'
@@ -29,6 +30,7 @@ export default function PicturesPage() {
   const screenId = SCREEN_ID
   const screen = SCREEN
   const content = useScreenContent()
+  const turn = useExampleTurn()
   const [editing, setEditing] = useState(false)
   const cropButtonRef = useRef<HTMLButtonElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -40,6 +42,12 @@ export default function PicturesPage() {
   const asset = content.assetFor(screenId)
   const flashBlocked = !asset ? FLASH_COPY.nothing : null
   const selected = assetIdentity(asset, content.selectedId)
+  const viewport = content.viewportFor(screenId, showOriginal)
+  // An example on a screen on its side shows as it reads: wider than tall.
+  const shownScreen =
+    viewport.status === 'layout' && turn & 1
+      ? { ...screen, ...turnedSize(screen, turn), bezelCaption: `Your screen on its side (${screen.height} × ${screen.width})` }
+      : screen
   const flash = useFlash({
     screen,
     budget: mediaBudget(screenId),
@@ -67,10 +75,10 @@ export default function PicturesPage() {
     if (example.kind === 'clock') {
       // The screen draws the clock itself; this site tells it the time once it starts.
       const offset = -new Date().getTimezoneOffset()
-      const payload = packClock(usesTwelveHourClock(), offset, Math.floor(Date.now() / 1000))
+      const payload = packClock(usesTwelveHourClock(), offset, Math.floor(Date.now() / 1000), exampleTurn())
       return { kind: 'ready', blob: new Blob([payload.slice().buffer], { type: CLOCK_TYPE }), type: CLOCK_TYPE }
     }
-    return { kind: 'convert', blob: await calloutPicture(screen), animated: false, crop: null }
+    return { kind: 'convert', blob: await calloutPicture(screen, exampleTurn()), animated: false, crop: null }
   }
 
   useEffect(() => {
@@ -103,8 +111,8 @@ export default function PicturesPage() {
         <main className="page-main">
           <div className="preview-column">
             <BoardScreen
-              screen={screen}
-              state={content.viewportFor(screenId, showOriginal)}
+              screen={shownScreen}
+              state={viewport}
               libraryHasItems={content.libraryHasItems}
               cropControl={
                 <CropControl

@@ -8,6 +8,7 @@ import { BOARD_STORAGE_KEY } from './boards.ts'
 import { FLASH_COPY } from './flash/copy.ts'
 import { DEVICE_STORAGE_KEY, readKnownDevice } from './flash/deviceStore.ts'
 import { parseClock } from './clock/clockCore.ts'
+import { resetExampleTurn } from './exampleTurn.ts'
 import { CLOCK_TYPE, readMediaHeader } from './flash/mediaImage.ts'
 import { browserDriver, setFlashDriver, type FlashDriver } from './flash/useFlash.ts'
 import { UsbError } from './flash/usb.ts'
@@ -140,6 +141,7 @@ beforeEach(() => {
   document.body.innerHTML = ''
   globalThis.indexedDB = new IDBFactory()
   localStorage.clear()
+  resetExampleTurn()
   localStorage.setItem(BOARD_STORAGE_KEY, 'devkit-30')
   calls = {}
   lastSent = null
@@ -248,6 +250,28 @@ describe('put it on my screen (ASH-19)', () => {
     // The screen asked for the time: it gets this computer's, once.
     expect(calls.sendLine).toHaveLength(1)
     expect(String(calls.sendLine![0]![0])).toMatch(new RegExp(`^time \\d{13} ${-new Date().getTimezoneOffset()}$`))
+  })
+
+  it('lays the clock on its side when the screen stands that way, and says so when it sends it', async () => {
+    setFlashDriver(fakeDriver())
+    const container = await mount()
+    const clock = [...container.querySelectorAll('[role="radio"]')].find((row) => row.textContent?.includes('Digital clock'))
+    await click(clock)
+    const canvas = () => container.querySelector<HTMLCanvasElement>('.example-canvas')!
+    expect([canvas().width, canvas().height]).toEqual([170, 320])
+    await click(container.querySelector('input[type="radio"][value="270"]'))
+    // The preview turns to read as the screen will: wider than tall.
+    expect([canvas().width, canvas().height]).toEqual([320, 170])
+    expect(container.querySelector('.board-caption')?.textContent).toBe('Your screen on its side (320 × 170)')
+    expect(localStorage.getItem('esper-magician:example-turn')).toBe('3')
+    await click(usbButton())
+    await settle(60)
+    const [source] = calls.prepare![0]! as [{ blob: Blob }]
+    expect(parseClock(new Uint8Array(await source.blob.arrayBuffer()))?.turn).toBe(3)
+    expect(clock?.textContent).toContain('On the screen')
+    // Upright again: the sideways clock that was sent isn't what would go now.
+    await click(container.querySelector('input[type="radio"][value="0"]'))
+    expect(clock?.textContent).not.toContain('On the screen')
   })
 
   it('installs over USB the first time, sets up Wi-Fi, and remembers the screen', async () => {

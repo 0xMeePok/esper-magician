@@ -1,5 +1,6 @@
 import { calloutVersion } from '../callout.ts'
 import { cropKey } from '../compress/frames.ts'
+import { exampleTurn } from '../exampleTurn.ts'
 import type { ScreenAsset } from '../useScreenContent.ts'
 
 /**
@@ -22,8 +23,13 @@ export const ON_SCREEN_STORAGE_KEY = 'esper-magician:on-screen'
 /** Which item an asset is, and the version of it that would be sent. */
 export function assetIdentity(asset: ScreenAsset | null, uploadId: string | null): { item: string; version: string } | null {
   if (!asset) return null
-  // The callout's version is its text, so a change reads as not on the screen yet.
-  if (asset.kind === 'example') return { item: `example:${asset.id}`, version: asset.id === 'callout' ? calloutVersion() : '' }
+  // An example's version is how the screen stands, and the callout's its words too, so a change
+  // reads as not on the screen yet. Upright adds nothing, so what was sent before still counts.
+  if (asset.kind === 'example') {
+    const turn = exampleTurn() ? `turn:${exampleTurn()}` : ''
+    const version = asset.id === 'callout' ? [calloutVersion(), turn].filter(Boolean).join('\n') : turn
+    return { item: `example:${asset.id}`, version }
+  }
   if (!uploadId) return null // an unsaved preview has no tile to mark
   return { item: `upload:${uploadId}`, version: `${cropKey(asset.crop)}|${asset.compressed ?? 'original'}` }
 }

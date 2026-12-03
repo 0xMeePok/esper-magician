@@ -9,7 +9,9 @@
 //   0x00  char     magic[4]  "CLOK"
 //   0x04  uint16_t version   1
 //   0x06  uint8_t  twelve    1: 12-hour with AM/PM, 0: 24-hour with seconds
-//   0x07  uint8_t  zero
+//   0x07  uint8_t  turn      how the screen stands: 0 upright, 1 sideways with its
+//                            pins on the right, 2 upside down, 3 pins on the left
+//                            (0 from websites before the choice existed)
 //   0x08  int16_t  offset    minutes ahead of UTC when it was sent
 //   0x0A  uint16_t zero
 //   0x0C  uint32_t sent      when the website sent it (seconds since 1970)
@@ -22,6 +24,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// The screen, upright. Sideways, the clock is drawn 320 wide and 170 tall and
+// turned onto it (clock_place).
 #define CLOCK_W 170
 #define CLOCK_H 320
 #define CLOCK_PAYLOAD_BYTES 16
@@ -37,16 +41,32 @@ typedef struct {
     int month;    // 0 January .. 11 December
 } clock_face_t;
 
-// The parts of the screen that change on their own, in rows [top, bottom).
-typedef enum { CLOCK_HOURS, CLOCK_DOTS, CLOCK_MINUTES, CLOCK_DETAIL, CLOCK_DATE, CLOCK_PARTS } clock_part_t;
-void clock_part_rows(clock_part_t part, int *top, int *bottom);
+// The clock as the person reads it, turned the way the screen stands: 170 x 320
+// upright or upside down (turns 0 and 2), 320 x 170 sideways (1 and 3).
+int clock_width(int turn);
+int clock_height(int turn);
 
-// 1 for 12-hour, 0 for 24-hour, or -1 if it isn't a clock.
-int clock_parse(const uint8_t *payload, size_t len, int *offset_min);
-void clock_pack(bool twelve, int offset_min, uint32_t sent, uint8_t out[CLOCK_PAYLOAD_BYTES]);
+// The parts of the clock that change on their own, in its rows [top, bottom).
+typedef enum { CLOCK_HOURS, CLOCK_DOTS, CLOCK_MINUTES, CLOCK_DETAIL, CLOCK_DATE, CLOCK_PARTS } clock_part_t;
+void clock_part_rows(int turn, clock_part_t part, int *top, int *bottom);
+
+// 1 for 12-hour, 0 for 24-hour, or -1 if it isn't a clock. `turn` gets 0..3.
+int clock_parse(const uint8_t *payload, size_t len, int *offset_min, int *turn);
+void clock_pack(bool twelve, int turn, int offset_min, uint32_t sent, uint8_t out[CLOCK_PAYLOAD_BYTES]);
 
 // The face at `local_s`: seconds since 1970 in local time (UTC plus the offset).
 void clock_face_at(int64_t local_s, bool twelve, clock_face_t *f);
 
-// Draws rows y0..y0+rows-1, row after row. `dots` is the blinking separator.
-void clock_render(const clock_face_t *f, bool dots, int y0, int rows, uint16_t *out);
+// Draws the clock's rows y0..y0+rows-1, putting pixel (x, r) of the band at
+// out[r * row_step + x * x_step], so a band can land on the screen turned any
+// way (see clock_place). `dots` is the blinking separator.
+void clock_render(const clock_face_t *f, bool dots, int turn, int y0, int rows, uint16_t *out, int row_step, int x_step);
+
+// Where the clock's rows y0..y0+rows-1 land on the screen: the rectangle
+// (x, y, w, h), and how to lay them out in a buffer sent as that rectangle:
+// pass buffer + start, row_step and x_step to clock_render.
+typedef struct {
+    int x, y, w, h;
+    int start, row_step, x_step;
+} clock_place_t;
+clock_place_t clock_place(int turn, int y0, int rows);
