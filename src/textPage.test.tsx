@@ -78,6 +78,7 @@ describe('navbar', () => {
     const links = [...container.querySelectorAll<HTMLAnchorElement>('.site-nav a')]
     expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
       ['Pictures', '/'],
+      ['Screens', '/screens'],
       ['Text', '/text'],
       ['Shots', '/shots'],
       ['Forehead', '/forehead'],
@@ -90,7 +91,7 @@ describe('navbar', () => {
     await click(links[0]!)
     expect(window.location.pathname).toBe('/')
     expect(container.querySelector('[aria-current="page"]')?.textContent).toBe('Pictures')
-    expect(container.textContent).toContain('See how pictures and examples will look on your screen.')
+    expect(container.textContent).toContain('See how your own pictures and GIFs will look on your screen.')
     expect(container.textContent).not.toContain('My designs')
 
     await act(async () => {

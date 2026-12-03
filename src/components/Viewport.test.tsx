@@ -49,7 +49,7 @@ describe('viewport state API', () => {
     expect(VIEWPORT_LABEL).toBe('Screen preview')
     expect(SCREEN_CAPTION).toBe('Your screen (170 \u00d7 320)')
     expect(EMPTY_MESSAGE).toBe('Nothing on the screen yet.')
-    expect(EMPTY_HELPER).toBe('Pick an example or upload a picture.')
+    expect(EMPTY_HELPER).toBe('Upload a picture or GIF.')
     expect(LOADING_MESSAGE).toBe('Loading\u2026')
     expect(OPENING_MESSAGE).toBe('Opening your file\u2026')
     expect(ERROR_UNSUPPORTED_TYPE).toBe(
@@ -88,7 +88,7 @@ describe('viewport state API', () => {
     })
     expect(viewportAnnouncement({ status: 'empty' }, true)).toEqual({
       kind: 'helper',
-      text: 'Pick an example, upload a picture, or choose a saved upload.',
+      text: 'Upload a picture or GIF, or choose a saved upload.',
     })
     expect(viewportAnnouncement({ status: 'content', src: '/photo.jpg' }, true)).toEqual({
       kind: 'none',
@@ -206,7 +206,8 @@ describe('board screen', () => {
     expect(html).toContain('class="bezel-slot"')
     expect(html).not.toContain('class="board-stage"')
     expect(html).toContain('ESPER-MAGICIAN')
-    expect(html).toContain('Examples')
+    // The examples have a page of their own (Screens).
+    expect(html).not.toContain('examples-heading')
     expect(html).toContain('Try your own')
     expect(html).not.toContain(LOADING_MESSAGE)
     expect(html).not.toContain('board-screen__scroll')
@@ -224,7 +225,7 @@ describe('board screen', () => {
     const withUploads = renderToStaticMarkup(
       <BoardScreen screen={screenFor('1.9')} libraryHasItems />,
     )
-    expect(withUploads).toContain('Pick an example, upload a picture, or choose a saved upload.')
+    expect(withUploads).toContain('Upload a picture or GIF, or choose a saved upload.')
     expect(withUploads).not.toContain(`class="helper">${EMPTY_HELPER}</p>`)
     expect(html).toContain('width:170px')
     expect(html).toContain('height:320px')

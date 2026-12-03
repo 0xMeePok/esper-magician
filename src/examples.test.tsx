@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import App from './App.tsx'
+import PicturesPage from './PicturesPage.tsx'
 import ExamplesSection from './components/ExamplesSection.tsx'
 import BoardScreen from './components/BoardScreen.tsx'
 import pageCss from './index.css?inline'
@@ -11,8 +11,10 @@ import {
   EMPTY_MESSAGE,
   ERROR_UNSUPPORTED_TYPE,
   OPENING_MESSAGE,
+  SCREENS_EMPTY_HELPER,
   type ViewportState,
 } from './components/viewportState.ts'
+import { FLASH_COPY } from './flash/copy.ts'
 
 function imageFile(name: string, type: string) {
   return new File([new Uint8Array([0x89, 0x50, 0x4e, 0x47])], name, { type })
@@ -96,9 +98,17 @@ describe('examples and uploads', () => {
     if (uploadUrl) URL.revokeObjectURL(uploadUrl)
   })
 
-  it('renders the example rows, none picked, above Try your own', () => {
-    const html = renderToStaticMarkup(<App />)
-    expect(html.indexOf('>Examples</h2>')).toBeLessThan(html.indexOf('>Try your own</h2>'))
+  it('renders the example rows, none picked, on the Screens page and not with the uploads', () => {
+    const html = renderToStaticMarkup(<PicturesPage page="screens" />)
+    expect(html).toContain('>Screens</h2>')
+    expect(html).toContain('aria-current="page">Screens</a>')
+    expect(html).toContain(SCREENS_EMPTY_HELPER)
+    expect(html).toContain(FLASH_COPY.nothingScreen)
+    // Uploading, cropping and compressing are on the Pictures page.
+    for (const absent of ['Try your own', 'My uploads', 'type="file"', 'button-crop']) expect(html).not.toContain(absent)
+    const pictures = renderToStaticMarkup(<PicturesPage />)
+    expect(pictures).toContain('>Try your own</h2>')
+    expect(pictures).not.toContain('examples-heading')
     expect(html).toContain('role="radiogroup"')
     expect(html).toContain('aria-labelledby="examples-heading"')
     expect(html).toContain('role="radio"')

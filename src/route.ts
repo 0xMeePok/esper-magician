@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 /** The site's pages, each at its own address. */
 export const PAGES = [
   { id: 'pictures', path: '/', label: 'Pictures' },
+  { id: 'screens', path: '/screens', label: 'Screens' },
   { id: 'text', path: '/text', label: 'Text' },
   { id: 'shots', path: '/shots', label: 'Shots' },
   { id: 'forehead', path: '/forehead', label: 'Forehead' },

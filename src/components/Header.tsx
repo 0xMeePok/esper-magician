@@ -3,8 +3,12 @@ import { navigate, PAGES, type PageId } from '../route.ts'
 
 const COPY: Record<PageId, { tagline: string; subtitle: string }> = {
   pictures: {
-    tagline: 'See how pictures and examples will look on your screen.',
-    subtitle: 'Preview on your 1.9-inch color screen, then put it on with one click.',
+    tagline: 'See how your own pictures and GIFs will look on your screen.',
+    subtitle: 'Upload one, crop it to fit your 1.9-inch color screen, then put it on with one click.',
+  },
+  screens: {
+    tagline: 'Ready-made screens: a clock, or a callout with your name.',
+    subtitle: 'Pick one, fill it in, then put it on your 1.9-inch color screen with one click.',
   },
   text: {
     tagline: 'Make a sign: scrolling, neon or LED text, with pictures if you like.',
