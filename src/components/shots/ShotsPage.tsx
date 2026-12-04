@@ -34,6 +34,8 @@ import PlacementPicker from './PlacementPicker.tsx'
 import { keepCount, keepLook, readCount, readLook, type Look } from '../../shots/saved.ts'
 import { PLACE_CHOICES } from './placeChoices.ts'
 import './shots-page.css'
+import BrightnessPanel from '../BrightnessPanel.tsx'
+import { dimmed, useBrightness } from '../../brightness.ts'
 
 /** The screen draws about 30 frames a second: so does the preview. */
 const FRAME_MS = 33
@@ -77,7 +79,9 @@ export default function ShotsPage() {
   const [absent, setAbsent] = useState(false)
   const canvasRef = useRef<HTMLCanvasElement>(null)
 
+  const [brightness, setBrightness] = useBrightness('shots')
   const flash = useFlash({
+    brightness,
     screen: SCREEN,
     budget: mediaBudget(SCREEN_ID),
     source: async (): Promise<FlashSource> => {
@@ -239,6 +243,7 @@ export default function ShotsPage() {
             <div className="shots-preview__frame">
               <canvas
                 ref={canvasRef}
+                style={dimmed(brightness)}
                 className={`shots-preview__canvas${sideways ? ' shots-preview__canvas--sideways' : ''}`}
                 width={sideways ? 320 : 170}
                 height={sideways ? 170 : 320}
@@ -264,6 +269,7 @@ export default function ShotsPage() {
             <p className="helper shots-preview__hint">Tips it as a shot does on your screen: each tip counts one. Let go to stand it back up.</p>
           </div>
 
+          <BrightnessPanel value={brightness} onChange={setBrightness} />
           <FlashPanel
             state={flash.state}
             blocked={null}

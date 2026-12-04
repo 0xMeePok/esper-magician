@@ -173,6 +173,19 @@ describe('Bottle page', () => {
     expect([0, 1, 2, 3].map((k) => bottleName(b, k))).toEqual(['SAM', '2', 'ZOE Q', '4'])
   })
 
+  it('sends the brightness set on the page, and keeps it for next time', async () => {
+    await mount()
+    await click(button(FLASH_COPY.sendUsb), 200)
+    expect(written![0x18]).toBe(100)
+    const field = document.querySelector<HTMLInputElement>('.brightness-panel input[type="number"]')!
+    expect(field.value).toBe('100')
+    await fill(field, '40')
+    expect(localStorage.getItem('kybernetics:brightness:bottle')).toBe('40')
+    expect(document.querySelector<HTMLCanvasElement>('canvas.bottle-preview__canvas')!.style.filter).toBe('brightness(0.4)')
+    await click(button(FLASH_COPY.sendUsb), 200)
+    expect(written![0x18]).toBe(40)
+  })
+
   it('says to lift it towards you for a truth and away for a dare', async () => {
     await mount()
     expect(document.body.textContent).toContain('tilt it towards themselves for a truth, or away from themselves (its top edge down) for a dare')

@@ -32,6 +32,8 @@ import Header from '../Header.tsx'
 import SerialPanel from '../SerialPanel.tsx'
 import { Choice } from '../text/controls.tsx'
 import './guess-page.css'
+import BrightnessPanel from '../BrightnessPanel.tsx'
+import { dimmed, useBrightness } from '../../brightness.ts'
 
 const KEY = 'kybernetics:forehead'
 const TICK_MS = 40
@@ -161,7 +163,9 @@ export default function GuessPage() {
     keep(next)
   }
 
+  const [brightness, setBrightness] = useBrightness('forehead')
   const flash = useFlash({
+    brightness,
     screen: SCREEN,
     budget: mediaBudget(SCREEN_ID),
     source: async (): Promise<FlashSource> => ({
@@ -261,6 +265,7 @@ export default function GuessPage() {
             <div className="guess-preview__frame">
               <canvas
                 ref={canvasRef}
+                style={dimmed(brightness)}
                 className="guess-preview__canvas"
                 width={GUESS_W}
                 height={GUESS_H}
@@ -297,6 +302,7 @@ export default function GuessPage() {
             ) : null}
           </div>
 
+          <BrightnessPanel value={brightness} onChange={setBrightness} />
           <FlashPanel
             state={flash.state}
             blocked={blocked}

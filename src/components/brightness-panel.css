@@ -1,0 +1,13 @@
+.brightness-panel {
+  display: grid;
+  gap: 6px;
+}
+
+.brightness-panel .helper {
+  margin: 0;
+}
+
+.brightness-panel .slider__value input[type='number'] {
+  width: 76px;
+  padding: 4px 6px;
+}

@@ -99,9 +99,11 @@ type Options = {
   source: () => Promise<FlashSource>
   /** Which item that is, to mark it "On the screen" once it gets there. */
   identity: () => { item: string; version: string } | null
+  /** The backlight while it shows, in percent; left out, it's up to what is sent. */
+  brightness?: number
 }
 
-export function useFlash({ screen, budget, source, identity }: Options) {
+export function useFlash({ screen, budget, source, identity, brightness }: Options) {
   const [state, setState] = useState<FlashState>({ phase: 'idle' })
   // With Wi-Fi off there's no screen on the Wi-Fi to send to, even one remembered from before.
   const [device, setDevice] = useState<KnownDevice | null>(() => (wifiEnabled() ? readKnownDevice() : null))
@@ -251,7 +253,7 @@ export function useFlash({ screen, budget, source, identity }: Options) {
   /** The picture as the screen stores it. `forThisBoard` is false when it goes to linked boards. */
   async function prepareImage(driver: FlashDriver, forThisBoard = true): Promise<Uint8Array> {
     const asset = await driver.prepareDeviceAsset(await source(), screen, budget)
-    const image = packMediaImage(asset.kind, asset.bytes, screen)
+    const image = packMediaImage(asset.kind, asset.bytes, screen, brightness)
     const header = readMediaHeader(image)
     if (header && forThisBoard) {
       setExpected({ board, crc32: header.crc32, length: header.length })

@@ -14,7 +14,10 @@ import { MEDIA_HEADER_BYTES } from '../flashLayout.ts'
  *   0x0008  u16 screen width, u16 screen height
  *   0x000C  u32 payload length
  *   0x0010  u32 CRC-32 of the payload (as in zlib)
- *   0x0014  0xFF up to 0x1000, then the payload
+ *   0x0014  0xFF ×4 (the last of a playlist)
+ *   0x0018  u8 backlight brightness, 1..100 percent; 0xFF leaves it to the payload (full, or a
+ *           text design's own)
+ *   0x0019  0xFF up to 0x1000, then the payload
  */
 export const MEDIA_MAGIC = 'ESPM'
 export const MEDIA_VERSION = 1
@@ -62,7 +65,8 @@ export function crc32(bytes: Uint8Array, crc = 0): number {
   return ~value >>> 0
 }
 
-export function packMediaImage(kind: MediaKind, payload: Uint8Array, screen: Size): Uint8Array {
+/** `brightness` dims the backlight while it shows (1..100 percent); left out, it's up to the payload. */
+export function packMediaImage(kind: MediaKind, payload: Uint8Array, screen: Size, brightness?: number): Uint8Array {
   const image = new Uint8Array(MEDIA_HEADER_BYTES + payload.length)
   image.fill(0xff, 0, MEDIA_HEADER_BYTES)
   image.set([...MEDIA_MAGIC].map((char) => char.charCodeAt(0)), 0)
@@ -73,6 +77,7 @@ export function packMediaImage(kind: MediaKind, payload: Uint8Array, screen: Siz
   view.setUint16(10, screen.height, true)
   view.setUint32(12, payload.length, true)
   view.setUint32(16, crc32(payload), true)
+  if (brightness !== undefined) image[0x18] = Math.max(1, Math.min(100, Math.round(brightness)))
   image.set(payload, MEDIA_HEADER_BYTES)
   return image
 }

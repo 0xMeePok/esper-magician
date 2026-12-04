@@ -33,6 +33,8 @@ import Footer from '../Footer.tsx'
 import Header from '../Header.tsx'
 import SerialPanel from '../SerialPanel.tsx'
 import './bottle-page.css'
+import BrightnessPanel from '../BrightnessPanel.tsx'
+import { dimmed, useBrightness } from '../../brightness.ts'
 
 const KEY = 'kybernetics:bottle'
 const TICK_MS = 33
@@ -115,7 +117,9 @@ export default function BottlePage() {
     keep(next)
   }
 
+  const [brightness, setBrightness] = useBrightness('bottle')
   const flash = useFlash({
+    brightness,
     screen: SCREEN,
     budget: mediaBudget(SCREEN_ID),
     source: async (): Promise<FlashSource> => ({
@@ -230,6 +234,7 @@ export default function BottlePage() {
             <div className="bottle-preview__frame">
               <canvas
                 ref={canvasRef}
+                style={dimmed(brightness)}
                 className="bottle-preview__canvas"
                 width={BOTTLE_W}
                 height={BOTTLE_H}
@@ -276,6 +281,7 @@ export default function BottlePage() {
             ) : null}
           </div>
 
+          <BrightnessPanel value={brightness} onChange={setBrightness} />
           <FlashPanel
             state={flash.state}
             blocked={null}

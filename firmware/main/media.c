@@ -126,7 +126,13 @@ bool media_stored(uint8_t *kind, uint32_t *crc32, uint32_t *length)
 
 int media_brightness(void)
 {
-    return s_loaded && s_header.kind == MEDIA_KIND_SCENE ? scene_brightness() : 100;
+    if (!s_loaded) {
+        return 100;
+    }
+    if (s_header.brightness) {
+        return s_header.brightness; // set on the website's page for it
+    }
+    return s_header.kind == MEDIA_KIND_SCENE ? scene_brightness() : 100;
 }
 
 bool media_is_animated(void)

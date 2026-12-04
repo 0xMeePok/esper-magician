@@ -107,6 +107,17 @@ describe.skipIf(!hasCompiler)('website → player: media image', () => {
     expect(result).toMatchObject({ header: 0, kind: 1, screen: [170, 320], length: 5, crc_ok: true })
   })
 
+  it('carries a brightness for the backlight, or leaves it to the payload', () => {
+    const payload = Uint8Array.from([0xff, 0xd8, 1, 2, 3])
+    expect(runHost(packMediaImage('jpeg', payload, SCREEN), 'full').result).toMatchObject({ header: 0, brightness: 0 })
+    const dim = packMediaImage('jpeg', payload, SCREEN, 30)
+    expect(dim[0x18]).toBe(30)
+    expect(dim[0x14]).toBe(0xff) // still the last of a playlist
+    expect(runHost(dim, 'dim').result).toMatchObject({ header: 0, brightness: 30, crc_ok: true })
+    expect(packMediaImage('jpeg', payload, SCREEN, 0)[0x18]).toBe(1)
+    expect(packMediaImage('jpeg', payload, SCREEN, 250)[0x18]).toBe(100)
+  })
+
   it('draws every frame of each compressed GIF exactly as the website encoded it', { timeout: 60000 }, () => {
     const results = compressGif(sourceGif().slice().buffer as ArrayBuffer, STRENGTHS, SCREEN, null)
     for (const encoded of results) {

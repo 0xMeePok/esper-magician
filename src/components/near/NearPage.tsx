@@ -14,6 +14,8 @@ import Header from '../Header.tsx'
 import SerialPanel from '../SerialPanel.tsx'
 import '../board-screen.css'
 import './near-page.css'
+import BrightnessPanel from '../BrightnessPanel.tsx'
+import { dimmed, useBrightness } from '../../brightness.ts'
 
 /** How often the page asks the board how near its boards are. */
 const ASK_EVERY_MS = 2000
@@ -110,7 +112,9 @@ type Status = { kind: 'idle' } | { kind: 'working'; text: string } | { kind: 'er
  * board plugged in, and put the proximity screen on any of them (firmware/main/near.h).
  */
 export default function NearPage() {
+  const [brightness, setBrightness] = useBrightness('proximity')
   const flash = useFlash({
+    brightness,
     screen: SCREEN,
     budget: mediaBudget(SCREEN_ID),
     source: async (): Promise<FlashSource> => ({
@@ -257,6 +261,7 @@ export default function NearPage() {
             <div className="near-preview__frame">
               <canvas
                 ref={canvasRef}
+                style={dimmed(brightness)}
                 className="near-preview__canvas"
                 width={NEAR_W}
                 height={NEAR_H}
@@ -273,6 +278,7 @@ export default function NearPage() {
             </p>
           </div>
 
+          <BrightnessPanel value={brightness} onChange={setBrightness} />
           <FlashPanel
             state={flash.state}
             blocked={null}

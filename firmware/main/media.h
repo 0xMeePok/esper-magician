@@ -28,7 +28,7 @@ esp_err_t media_load_at(int index);
 int media_count(void);
 
 // The backlight brightness the loaded picture asks for, in percent: a
-// design's own setting, or 100.
+// brightness set for it on the website, else a text design's own, else 100.
 int media_brightness(void);
 
 // True when the loaded picture is an animation (a GIF, or a design).

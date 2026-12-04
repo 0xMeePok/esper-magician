@@ -1,4 +1,5 @@
 import { useId, type CSSProperties, type ReactNode } from 'react'
+import { dimmed } from '../brightness.ts'
 import Viewport from './Viewport.tsx'
 import { viewportAnnouncement, type ViewportState } from './viewportState.ts'
 
@@ -13,6 +14,8 @@ type BoardScreenProps = {
   emptyHelper?: string
   /** Rendered under the caption, outside the screen's pixels (the Crop control). */
   cropControl?: ReactNode
+  /** The backlight it will be sent with, in percent: the preview dims to match. */
+  brightness?: number
 }
 
 type ScreenStyle = CSSProperties & {
@@ -33,6 +36,7 @@ export default function BoardScreen({
   libraryHasItems = false,
   emptyHelper,
   cropControl,
+  brightness = 100,
 }: BoardScreenProps) {
   const statusId = useId()
   const announcement =
@@ -42,7 +46,7 @@ export default function BoardScreen({
     <figure className="board-screen" style={screenStyle(screen)}>
       <div className="bezel-slot">
         <div className="bezel">
-          <div className="bezel-opening">
+          <div className="bezel-opening" style={dimmed(brightness)}>
             <Viewport state={state} statusId={statusId} width={screen.width} height={screen.height} />
           </div>
         </div>

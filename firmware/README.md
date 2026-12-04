@@ -279,6 +279,11 @@ Each header except the last says "NEXT" at byte 0x14, and the next picture
 starts at the following 4 KB boundary. Sending a picture from the website
 replaces the whole set with that one picture.
 
+Byte 0x18 of a header sets the backlight while that picture shows, 1 to 100
+percent (firmware 1.19.0 and newer). Each page of the website has a Brightness
+slider for it. Any other value (0xFF, as older websites and `make_media.py`
+write) means full, or a text design's own brightness.
+
 ```bash
 python tools/make_media.py koi.gif rain.gif meadow.gif media.bin
 ```
