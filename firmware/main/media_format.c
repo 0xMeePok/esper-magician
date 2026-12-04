@@ -27,6 +27,7 @@ media_header_result_t media_header_parse(const uint8_t *b, size_t len, uint32_t 
     out->screen_height = le16(b + 10);
     out->length = le32(b + 12);
     out->crc32 = le32(b + 16);
+    out->brightness = len > 0x18 && b[0x18] >= 1 && b[0x18] <= 100 ? b[0x18] : 0;
     if (kind < MEDIA_KIND_JPEG || kind > MEDIA_KIND_BOTTLE || out->length == 0 ||
         capacity < MEDIA_HEADER_BYTES || out->length > capacity - MEDIA_HEADER_BYTES) {
         return MEDIA_HEADER_BAD;

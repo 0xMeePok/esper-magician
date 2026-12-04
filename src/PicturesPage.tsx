@@ -4,6 +4,8 @@ import CompressionPanel from './components/CompressionPanel.tsx'
 import CropControl from './components/CropControl.tsx'
 import CropEditor from './components/CropEditor.tsx'
 import { SCREENS_EMPTY_HELPER } from './components/viewportState.ts'
+import BrightnessPanel from './components/BrightnessPanel.tsx'
+import { useBrightness } from './brightness.ts'
 import FlashPanel from './components/FlashPanel.tsx'
 import SerialPanel from './components/SerialPanel.tsx'
 import ExamplesSection from './components/ExamplesSection.tsx'
@@ -54,7 +56,9 @@ export default function PicturesPage({ page = 'pictures' }: { page?: 'pictures' 
     viewport.status === 'layout' && turn & 1
       ? { ...screen, ...turnedSize(screen, turn), bezelCaption: `Your screen on its side (${screen.height} × ${screen.width})` }
       : screen
+  const [brightness, setBrightness] = useBrightness(page)
   const flash = useFlash({
+    brightness,
     screen,
     budget: mediaBudget(screenId),
     source: flashSource,
@@ -120,6 +124,7 @@ export default function PicturesPage({ page = 'pictures' }: { page?: 'pictures' 
               screen={shownScreen}
               state={viewport}
               libraryHasItems={content.libraryHasItems}
+              brightness={brightness}
               emptyHelper={screens ? SCREENS_EMPTY_HELPER : undefined}
               cropControl={
                 screens ? null : (
@@ -141,6 +146,7 @@ export default function PicturesPage({ page = 'pictures' }: { page?: 'pictures' 
                 onToggleOriginal={compression.toggleOriginal}
               />
             )}
+            <BrightnessPanel value={brightness} onChange={setBrightness} />
             <FlashPanel
               state={flash.state}
               blocked={flashBlocked}

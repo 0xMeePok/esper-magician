@@ -71,8 +71,8 @@ int main(int argc, char **argv)
     bool size_ok = len >= MEDIA_HEADER_BYTES + h.length;
     uint32_t crc = size_ok ? media_crc32(0, file + MEDIA_HEADER_BYTES, h.length) : 0;
     bool crc_ok = size_ok && crc == h.crc32;
-    printf("{\"header\":0,\"kind\":%d,\"screen\":[%u,%u],\"length\":%u,\"crc_ok\":%s",
-           (int)h.kind, h.screen_width, h.screen_height, h.length, crc_ok ? "true" : "false");
+    printf("{\"header\":0,\"kind\":%d,\"screen\":[%u,%u],\"length\":%u,\"brightness\":%d,\"crc_ok\":%s",
+           (int)h.kind, h.screen_width, h.screen_height, h.length, h.brightness, crc_ok ? "true" : "false");
     // Count a playlist's pictures the way media.c walks it: every one must be
     // a valid header with a matching CRC, and only "NEXT" leads on.
     int items = 0;

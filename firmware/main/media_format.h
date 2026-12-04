@@ -21,7 +21,11 @@
 //                                  one, at the first 4 KB boundary after its
 //                                  payload; anything else (the website writes
 //                                  0xFF) means this is the last one
-//   0x0018  ...                    0xFF up to 0x1000
+//   0x0018  uint8_t  brightness    the backlight while this shows, 1..100
+//                                  percent; anything else (0xFF from an older
+//                                  website) leaves it to the payload: full,
+//                                  or a text design's own
+//   0x0019  ...                    0xFF up to 0x1000
 //   0x1000  payload                the JPEG or GIF file, or the design
 //
 // Several images in a row make a playlist; each shows for 15 s, then the next.
@@ -50,6 +54,7 @@ typedef struct {
     uint16_t screen_height;
     uint32_t length;
     uint32_t crc32;
+    uint8_t brightness; // 1..100 percent, or 0 when the header doesn't say
 } media_header_t;
 
 typedef enum {
