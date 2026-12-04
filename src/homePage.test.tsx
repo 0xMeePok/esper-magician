@@ -82,6 +82,7 @@ describe('Home page', () => {
     expect(container.querySelector('.home-hello')?.textContent).toBe('hello!')
     expect(container.querySelector('.home-benefits')?.textContent).toBe('benefits, aids and adds fun :3')
     expect(container.querySelector('.brand')?.textContent).toBe('Kybernetics')
+    expect(container.querySelector('.home-section__meta')?.textContent).toBe('8 things · show / play / link')
     expect(container.querySelector('.dock [aria-current="page"]')?.textContent).toBe('index')
     expect([...container.querySelectorAll('.home-card')].map((card) => card.getAttribute('href'))).toEqual([
       '/pictures',
@@ -89,6 +90,7 @@ describe('Home page', () => {
       '/text',
       '/shots',
       '/forehead',
+      '/bottle',
       '/boards',
       '/proximity',
     ])

@@ -8,6 +8,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "sdkconfig.h"
+#include "bottle_screen.h"
 #include "clock.h"
 #include "imu.h"
 #include "shots.h"
@@ -37,6 +38,17 @@ static void run(const char *line)
     }
     if (strncmp(line, "imu", 3) == 0 && (line[3] == ' ' || line[3] == '?' || line[3] == '\0')) {
         imu_serial_line(line);
+        return;
+    }
+    if (strncmp(line, "bottle ", 7) == 0) {
+        const char *what = line + 7;
+        if (!bottle_showing()) {
+            ESP_LOGW("bottle", "not showing Spin the Bottle: send it from the Bottle page first");
+        } else if (strcmp(what, "spin") == 0) {
+            bottle_request_spin();
+        } else if (strcmp(what, "truth") == 0 || strcmp(what, "dare") == 0) {
+            bottle_request_choose(what[0] == 'd');
+        }
         return;
     }
     if (strncmp(line, "shots", 5) != 0) {

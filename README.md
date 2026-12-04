@@ -6,9 +6,9 @@ A free, open-source site that previews pictures and examples on a small color sc
 
 The site follows the design of ashleychung.xyz: paper with a graph-paper grid, ink lines, DM Sans, DM Mono and Instrument Serif, and a dark mode. A dock along the bottom has four sections, and each page's other pages are tabs under its title:
 
-- **index**: the home page. Its screen plays everything the screen can do, one after another, each drawn by the same code as its page: the clock at your time, your newest upload, your sign, your callout, your shot count and drink, a round of Forehead, and Proximity. Below it, a card for each page plays that page's screen while the card is in view.
+- **index**: the home page. Its screen plays everything the screen can do, one after another, each drawn by the same code as its page: the clock at your time, your newest upload, your sign, your callout, your shot count and drink, a round of Forehead, a spin of the bottle, and Proximity. Below it, a card for each page plays that page's screen while the card is in view.
 - **show**: Pictures (`/pictures`), Screens (`/screens`) and Text (`/text`).
-- **play**: Shots (`/shots`) and Forehead (`/forehead`).
+- **play**: Shots (`/shots`), Forehead (`/forehead`) and Spin the Bottle (`/bottle`).
 - **link**: Boards (`/boards`) and Proximity (`/proximity`).
 
 In the browser you can:

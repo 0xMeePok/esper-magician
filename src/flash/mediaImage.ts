@@ -10,7 +10,7 @@ import { MEDIA_HEADER_BYTES } from '../flashLayout.ts'
  *   0x0006  u16 kind (1 = JPEG, 2 = GIF, 3 = text design (src/text/sceneFormat.ts),
  *                     4 = shot counter (src/shots/shotsCore.ts), 5 = digital clock (src/clock/clockCore.ts),
  *                     6 = proximity screen (src/near/nearCore.ts), 7 = Forehead, the guessing game
- *                     (src/guess/guessCore.ts))
+ *                     (src/guess/guessCore.ts), 8 = Spin the Bottle (src/bottle/bottleCore.ts))
  *   0x0008  u16 screen width, u16 screen height
  *   0x000C  u32 payload length
  *   0x0010  u32 CRC-32 of the payload (as in zlib)
@@ -19,10 +19,10 @@ import { MEDIA_HEADER_BYTES } from '../flashLayout.ts'
 export const MEDIA_MAGIC = 'ESPM'
 export const MEDIA_VERSION = 1
 
-export type MediaKind = 'jpeg' | 'gif' | 'scene' | 'shots' | 'clock' | 'near' | 'guess'
+export type MediaKind = 'jpeg' | 'gif' | 'scene' | 'shots' | 'clock' | 'near' | 'guess' | 'bottle'
 
-const KIND_CODE: Record<MediaKind, number> = { jpeg: 1, gif: 2, scene: 3, shots: 4, clock: 5, near: 6, guess: 7 }
-const KIND_OF: Record<number, MediaKind> = { 1: 'jpeg', 2: 'gif', 3: 'scene', 4: 'shots', 5: 'clock', 6: 'near', 7: 'guess' }
+const KIND_CODE: Record<MediaKind, number> = { jpeg: 1, gif: 2, scene: 3, shots: 4, clock: 5, near: 6, guess: 7, bottle: 8 }
+const KIND_OF: Record<number, MediaKind> = { 1: 'jpeg', 2: 'gif', 3: 'scene', 4: 'shots', 5: 'clock', 6: 'near', 7: 'guess', 8: 'bottle' }
 
 /** The file type a text design travels as inside this site. */
 export const SCENE_TYPE = 'application/x-esper-scene'
@@ -35,6 +35,9 @@ export const NEAR_TYPE = 'application/x-esper-near'
 
 /** The file type the guessing game travels as inside this site. */
 export const GUESS_TYPE = 'application/x-esper-guess'
+
+/** The file type Spin the Bottle travels as inside this site. */
+export const BOTTLE_TYPE = 'application/x-esper-bottle'
 
 /** The file type the shot counter travels as inside this site. */
 export const SHOTS_TYPE = 'application/x-esper-shots'

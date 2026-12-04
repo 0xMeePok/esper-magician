@@ -56,7 +56,7 @@ const MARKS = [
   [0x0a, 0x0a, 0x00, 0x00, 0x00, 0x00, 0x00],
 ] as const
 
-function glyph(c: number): readonly number[] | null {
+export function glyph(c: number): readonly number[] | null {
   if (c >= 48 && c <= 57) return DIGIT_FONT[c - 48]!
   if (c >= 65 && c <= 90) return LETTER_FONT[c - 65]!
   const mark = c ? GUESS_MARKS.indexOf(String.fromCharCode(c)) : -1

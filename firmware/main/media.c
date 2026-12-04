@@ -16,6 +16,7 @@
 #include "freertos/semphr.h"
 #include "gif_decoder.h"
 #include "guess_screen.h"
+#include "bottle_screen.h"
 #include "media_format.h"
 #include "scene.h"
 #include "shots.h"
@@ -132,7 +133,8 @@ bool media_is_animated(void)
 {
     return s_loaded && (s_header.kind == MEDIA_KIND_GIF || s_header.kind == MEDIA_KIND_SCENE ||
                         s_header.kind == MEDIA_KIND_SHOTS || s_header.kind == MEDIA_KIND_CLOCK ||
-                        s_header.kind == MEDIA_KIND_NEAR || s_header.kind == MEDIA_KIND_GUESS);
+                        s_header.kind == MEDIA_KIND_NEAR || s_header.kind == MEDIA_KIND_GUESS ||
+                        s_header.kind == MEDIA_KIND_BOTTLE);
 }
 
 static bool read_payload(void *ctx, uint32_t offset, uint8_t *buf, uint32_t len)
@@ -190,6 +192,7 @@ esp_err_t media_load_at(int index)
     shots_close();
     clock_close();
     guess_screen_close();
+    bottle_screen_close();
 #if CONFIG_ESPER_LINK
     near_screen_close();
 #endif
@@ -266,6 +269,9 @@ esp_err_t media_load_at(int index)
     } else if (s_header.kind == MEDIA_KIND_GUESS) {
         ESP_RETURN_ON_ERROR(guess_screen_open(s_part, s_base + MEDIA_HEADER_BYTES, s_header.length), TAG,
                             "guessing game won't open");
+    } else if (s_header.kind == MEDIA_KIND_BOTTLE) {
+        ESP_RETURN_ON_ERROR(bottle_screen_open(s_part, s_base + MEDIA_HEADER_BYTES, s_header.length), TAG,
+                            "Spin the Bottle won't open");
     } else if (s_header.kind == MEDIA_KIND_NEAR) {
 #if CONFIG_ESPER_LINK
         ESP_RETURN_ON_ERROR(near_screen_open(s_part, s_base + MEDIA_HEADER_BYTES, s_header.length), TAG,
@@ -277,8 +283,8 @@ esp_err_t media_load_at(int index)
     }
     s_loaded = true;
     // The website compares this CRC with the one it sent.
-    static const char *const names[] = {"?", "JPEG", "GIF", "Text design", "Shot counter", "Clock", "Proximity", "Forehead"};
-    ESP_LOGI(TAG, "%s, %lu bytes, CRC 0x%08lx OK", names[s_header.kind <= MEDIA_KIND_GUESS ? s_header.kind : 0],
+    static const char *const names[] = {"?", "JPEG", "GIF", "Text design", "Shot counter", "Clock", "Proximity", "Forehead", "Spin the Bottle"};
+    ESP_LOGI(TAG, "%s, %lu bytes, CRC 0x%08lx OK", names[s_header.kind <= MEDIA_KIND_BOTTLE ? s_header.kind : 0],
              (unsigned long)s_header.length, (unsigned long)s_header.crc32);
     return ESP_OK;
 }
@@ -461,6 +467,9 @@ esp_err_t media_next_frame(uint32_t *delay_ms)
     if (s_loaded && s_header.kind == MEDIA_KIND_GUESS) {
         return guess_screen_next(delay_ms);
     }
+    if (s_loaded && s_header.kind == MEDIA_KIND_BOTTLE) {
+        return bottle_screen_next(delay_ms);
+    }
 #if CONFIG_ESPER_LINK
     if (s_loaded && s_header.kind == MEDIA_KIND_NEAR) {
         return near_screen_next(delay_ms);
@@ -497,6 +506,9 @@ esp_err_t media_show(uint32_t *delay_ms)
     }
     if (s_header.kind == MEDIA_KIND_GUESS) {
         return guess_screen_show(delay_ms);
+    }
+    if (s_header.kind == MEDIA_KIND_BOTTLE) {
+        return bottle_screen_show(delay_ms);
     }
 #if CONFIG_ESPER_LINK
     if (s_header.kind == MEDIA_KIND_NEAR) {
