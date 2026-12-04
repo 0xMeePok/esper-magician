@@ -1,6 +1,7 @@
 set(srcs "main.c" "screen.c" "test_card.c" "media.c" "media_format.c" "gif_decoder.c"
          "scene.c" "scene_format.c" "shots.c" "shots_core.c" "serial_cmd.c" "clock.c" "clock_core.c"
-         "imu.c" "imu_core.c" "guess_core.c" "guess_screen.c")
+         "imu.c" "imu_core.c" "guess_core.c" "guess_screen.c"
+         "bottle_core.c" "bottle_screen.c")
 set(pages "")
 # Wi-Fi (ESPER_WIFI, off for now): joining it, its setup hotspot and the pages
 # the website sends through. Left out, none of the Wi-Fi stack is linked in.
@@ -21,5 +22,5 @@ idf_component_register(
 )
 
 # These loops run for every pixel of every frame: build them for speed, not size.
-set_source_files_properties(scene.c scene_format.c screen.c gif_decoder.c shots_core.c
+set_source_files_properties(scene.c scene_format.c screen.c gif_decoder.c shots_core.c bottle_core.c
     PROPERTIES COMPILE_OPTIONS "-O2")

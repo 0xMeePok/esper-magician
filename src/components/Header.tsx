@@ -27,6 +27,10 @@ const COPY: Record<PageId, { tagline: string; subtitle: string }> = {
     tagline: 'Forehead: a guessing game on your screen.',
     subtitle: 'Hold it to your forehead while your friends describe the word. Tip it down when you get it, up to pass. Pick decks, or make your own.',
   },
+  bottle: {
+    tagline: 'Spin the Bottle, with truth or dare.',
+    subtitle: 'Lay the screen on the table and give it a twist, or spin it from here. Whoever it points to picks truth or dare. Pick family-friendly or 18+ lists.',
+  },
   proximity: {
     tagline: 'See how near other linked Kybernetics are.',
     subtitle: 'Pair boards once by holding them together. After that each one shows how far the others are, by radio, wherever they go.',

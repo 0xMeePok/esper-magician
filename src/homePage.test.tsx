@@ -89,6 +89,7 @@ describe('Home page', () => {
       '/text',
       '/shots',
       '/forehead',
+      '/bottle',
       '/boards',
       '/proximity',
     ])

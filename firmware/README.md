@@ -80,6 +80,20 @@ font as the clock: capitals, digits and `! ' & ? , . : - + / ( ) "`. The log
 says what happens ("guess: got ELEPHANT (got 3, passed 1)", "guess: round
 over: got 7, passed 3").
 
+**Spin the Bottle** (media kind 8, `main/bottle_core.h`) is for the screen
+lying flat on the table. The website's Bottle page sends the truths and dares
+ticked there (family-friendly and 18+ lists built in, and any the person types),
+up to 120 of each. A pixel bottle lies on a round table; a quick twist of the
+screen on the table (the gyro turning faster than 150°/s) spins it, faster for
+a harder twist, and it slows evenly to a stop. Its cap flashes at whoever it
+points to for 1.5 s, then it asks "truth or dare?": tipped 30° left for a truth
+or right for a dare (after lying within 15° of level), it deals one, shuffled
+so none comes up twice until all have. With only truths or only dares it goes
+straight to one; with neither it's just the bottle. Without the gyro board, or
+as well as it, the website spins and picks over USB ("bottle spin", "bottle
+truth", "bottle dare"). The log says what happens ("bottle: stopped, pointing
+212 degrees", "bottle: dare: TWERK FOR 20 SECONDS.").
+
 A text design from the website's Text page (media kind 3, see
 `main/scene_format.h`) is a background plus up to 32 sprites: pictures with
 see-through edges that the player moves and blinks itself, redrawing only what
@@ -206,7 +220,9 @@ main/
 ├── clock_core.c     the clock's face and calendar (plain C, tested on a computer)
 ├── guess_screen.c   Forehead, the guessing game, on the screen: the gyro for it, redrawn when it changes
 ├── guess_core.c     the game's rules, its gestures and its picture (plain C, tested on a computer)
-├── serial_cmd.c     "shots N", "shots drink N", "shots turn N", "shots place N", "shots?", "imu ?" and "time MS OFFSET" from the website over USB
+├── bottle_screen.c  Spin the Bottle on the screen: the gyro's twists and tips, the website's spins and picks
+├── bottle_core.c    the bottle's spin, truth or dare, and its picture (plain C, tested on a computer)
+├── serial_cmd.c     "shots N", "shots drink N", "shots turn N", "shots place N", "shots?", "bottle spin|truth|dare", "imu ?" and "time MS OFFSET" from the website over USB
 ├── gif_decoder.c    streaming GIF decoder (plain C, tested on a computer)
 ├── network.c        Wi-Fi station, setup hotspot, mDNS name esper-xxxxxx.local, Improv over USB
 ├── dns.c            answers every name with the screen while the setup hotspot is on

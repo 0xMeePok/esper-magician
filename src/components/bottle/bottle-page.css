@@ -1,0 +1,164 @@
+/* The Bottle page: the game playing on the left, its truths and dares on the right. */
+
+.bottle-preview {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+}
+
+.bottle-preview__frame {
+  display: block;
+  box-sizing: border-box;
+  width: min(264px, 100%);
+  padding: 12px;
+  background: var(--color-bezel);
+  border-radius: var(--radius-bezel);
+  box-shadow: 0 1px 0 rgb(255 255 255 / 6%) inset, 0 8px 24px rgb(0 0 0 / 18%);
+}
+
+.bottle-preview__canvas {
+  display: block;
+  width: 100%;
+  height: auto;
+  aspect-ratio: 170 / 320;
+  image-rendering: pixelated;
+}
+
+.bottle-preview__buttons {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.bottle-preview__prompt,
+.bottle-preview__hint,
+.bottle-preview__screen,
+.bottle-page__send-note {
+  max-width: 48ch;
+  text-align: center;
+}
+
+.bottle-preview__prompt {
+  min-height: 44px;
+  margin: 0;
+  font-size: 17px;
+  line-height: 22px;
+  color: var(--color-ink);
+}
+
+.bottle-preview__prompt[data-kind='truth'] strong {
+  color: #111111;
+  background: var(--sky);
+  padding: 0 4px;
+}
+
+.bottle-preview__prompt[data-kind='dare'] strong {
+  color: #111111;
+  background: var(--orange);
+  padding: 0 4px;
+}
+
+.bottle-preview__screen {
+  font-size: 14px;
+  color: var(--color-ink);
+}
+
+.bottle-page__controls {
+  gap: 16px;
+}
+
+.bottle-lists,
+.bottle-own,
+.bottle-how {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  color: var(--color-ink);
+}
+
+.bottle-lists__list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.bottle-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px;
+  border: var(--line) solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+}
+
+.bottle-list__pick {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  cursor: pointer;
+}
+
+.bottle-list__name {
+  font-weight: 600;
+}
+
+.bottle-list__rating {
+  padding: 0 6px;
+  border: 1px solid #111111;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+  color: #111111;
+  background: var(--acid);
+}
+
+.bottle-list[data-rating='adult'] .bottle-list__rating {
+  color: #ffffff;
+  background: var(--star);
+}
+
+.bottle-list__prompts summary {
+  cursor: pointer;
+  font-size: 13px;
+  color: var(--color-muted, inherit);
+}
+
+.bottle-list__prompts ul {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 19px;
+  max-height: 220px;
+  overflow: auto;
+}
+
+.bottle-own textarea {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border: var(--line) solid var(--color-line);
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font: inherit;
+  font-size: 15px;
+  line-height: 22px;
+  box-sizing: border-box;
+  resize: vertical;
+}
+
+.bottle-how__steps {
+  margin: 0;
+  padding-left: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}

@@ -1,5 +1,6 @@
 import PicturesPage from './PicturesPage.tsx'
 import BoardsPage from './components/boards/BoardsPage.tsx'
+import BottlePage from './components/bottle/BottlePage.tsx'
 import GuessPage from './components/guess/GuessPage.tsx'
 import NearPage from './components/near/NearPage.tsx'
 import ShotsPage from './components/shots/ShotsPage.tsx'
@@ -15,6 +16,7 @@ export default function App() {
   if (page === 'text') return <TextPage />
   if (page === 'shots') return <ShotsPage />
   if (page === 'forehead') return <GuessPage />
+  if (page === 'bottle') return <BottlePage />
   if (page === 'boards') return <BoardsPage />
   if (page === 'proximity') return <NearPage />
   return <PicturesPage key="pictures" />

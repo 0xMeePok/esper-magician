@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { turnedSize, useExampleTurn } from '../../exampleTurn.ts'
+import { BUILT_IN_PROMPTS } from '../../bottle/decks.ts'
+import { bottleChoose, bottleImage, bottlePhase, bottleSpin, bottleTick, newBottle, packBottle, parseBottle, BOTTLE_H, BOTTLE_NO_READING, BOTTLE_W } from '../../bottle/bottleCore.ts'
 import { BUILT_IN_DECKS } from '../../guess/decks.ts'
 import { guessImage, guessTick, newGuess, packGuess, parseGuess, GUESS_H, GUESS_W } from '../../guess/guessCore.ts'
 import { nearImageData, nearZoneFor, NEAR_H, NEAR_W, type NearView, type Zone } from '../../near/nearCore.ts'
@@ -25,7 +27,7 @@ import './home-page.css'
 type Size = { width: number; height: number }
 const TALL: Size = { width: SCREEN.width, height: SCREEN.height }
 
-type SlideId = 'clock' | 'pictures' | 'text' | 'callout' | 'shots' | 'forehead' | 'proximity'
+type SlideId = 'clock' | 'pictures' | 'text' | 'callout' | 'shots' | 'forehead' | 'bottle' | 'proximity'
 type Slide = { id: SlideId; name: string; showing: string; page: PageId; ms: number }
 
 /** Everything the screen can do, one after another. Each draws the way the screen does. */
@@ -36,6 +38,7 @@ const SLIDES: readonly Slide[] = [
   { id: 'callout', name: 'Callout', showing: 'your name and a QR code', page: 'screens', ms: 5000 },
   { id: 'shots', name: 'Shot counter', showing: 'shots, sloshing with each tip', page: 'shots', ms: 6000 },
   { id: 'forehead', name: 'Forehead', showing: 'a word for your friends to describe', page: 'forehead', ms: 9000 },
+  { id: 'bottle', name: 'Spin the Bottle', showing: 'a bottle to spin, then truth or dare', page: 'bottle', ms: 10000 },
   { id: 'proximity', name: 'Proximity', showing: 'how near your friends are', page: 'proximity', ms: 6000 },
 ]
 
@@ -45,6 +48,7 @@ const CARDS: readonly { page: PageId; tag: 'Show' | 'Play' | 'Link'; title: stri
   { page: 'text', shows: 'text', tag: 'Show', title: 'Text', body: 'A sign: scrolling, neon or LED letters.' },
   { page: 'shots', shows: 'shots', tag: 'Play', title: 'Shots', body: 'A shot counter: every tip of the glass counts one.' },
   { page: 'forehead', shows: 'forehead', tag: 'Play', title: 'Forehead', body: 'A guessing game: tip down if you got it, up to pass.' },
+  { page: 'bottle', shows: 'bottle', tag: 'Play', title: 'Spin the Bottle', body: 'Twist it to spin, then truth or dare, family or 18+.' },
   { page: 'boards', shows: 'boards', tag: 'Link', title: 'Boards', body: 'Run several screens from one, by radio.' },
   { page: 'proximity', shows: 'nearby', tag: 'Link', title: 'Proximity', body: 'How near other linked Kybernetics are.' },
 ]
@@ -115,6 +119,31 @@ function ForeheadScreen() {
     ctx.putImageData(image.current, 0, 0)
   }, 40)
   return <canvas ref={ref} width={GUESS_W} height={GUESS_H} role="img" aria-label="Forehead: a word to guess" />
+}
+
+function BottleScreen() {
+  const deck = useMemo(() => {
+    const family = BUILT_IN_PROMPTS.filter((list) => list.rating === 'family')
+    const of = (kind: string) => family.filter((list) => list.kind === kind).flatMap((list) => list.prompts)
+    return parseBottle(packBottle(of('truth'), of('dare')))
+  }, [])
+  const game = useRef<{ b: ReturnType<typeof newBottle>; from: number; dare: boolean } | null>(null)
+  const ref = useScreenCanvas((ctx, t, image) => {
+    if (!deck) return
+    // A spin, a stop, and a truth or dare picked on the website.
+    if (!game.current || t - game.current.from > 10000) {
+      const seed = (Math.random() * 0xffffffff) >>> 0
+      game.current = { b: newBottle(deck, seed), from: t, dare: seed % 2 === 1 }
+    }
+    const { b, from, dare } = game.current
+    const at = t - from
+    if (at >= 200 && b.spins === 0) bottleSpin(b, 200, 40, 1)
+    bottleTick(b, at, BOTTLE_NO_READING)
+    if (at >= 7600 && bottlePhase(b) === 'choose') bottleChoose(b, 7600, dare)
+    image.current = bottleImage(b, at, image.current)
+    ctx.putImageData(image.current, 0, 0)
+  }, 40)
+  return <canvas ref={ref} width={BOTTLE_W} height={BOTTLE_H} role="img" aria-label="Spin the Bottle, spinning" />
 }
 
 function ProximityScreen() {
@@ -227,6 +256,7 @@ function SlideScreen({ id, size, onSignSize }: { id: SlideId; size: Size; onSign
   if (id === 'text') return <SignScreen onSize={onSignSize} />
   if (id === 'shots') return <ShotsScreen />
   if (id === 'forehead') return <ForeheadScreen />
+  if (id === 'bottle') return <BottleScreen />
   return <ProximityScreen />
 }
 

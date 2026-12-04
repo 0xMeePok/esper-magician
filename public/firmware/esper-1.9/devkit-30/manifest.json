@@ -1,6 +1,6 @@
 {
   "name": "ESPER player",
-  "version": "1.16.0",
+  "version": "1.17.0",
   "screen": "1.9",
   "board": "devkit-30",
   "mediaOffset": 1900544,
@@ -30,8 +30,8 @@
         {
           "path": "esper_player.bin",
           "offset": 65536,
-          "size": 787872,
-          "sha256": "02ebc52146013fd8cd69ffd00631612c24ca42069fbf12c41f4c45390a93294f"
+          "size": 794960,
+          "sha256": "446d1d0a4e9e5f0c1e3e49d56a7c6738c0672f12d545dfc8922e06dbda7ee282"
         }
       ]
     }
