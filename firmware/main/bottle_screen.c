@@ -80,7 +80,7 @@ esp_err_t bottle_screen_open(const esp_partition_t *part, uint32_t offset, uint3
     s_phase = BOTTLE_READY;
     s_request_spin = false;
     s_request_choose = -1;
-    ESP_LOGI(TAG, "Spin the Bottle: %d truths, %d dares", s_deck->truths, s_deck->dares);
+    ESP_LOGI(TAG, "Spin the Bottle: %d truths, %d dares, %d slices", s_deck->truths, s_deck->dares, s_deck->slices);
     if (!imu_ready()) {
         ESP_LOGW(TAG, "no gyro board: spin it and pick from the website");
     }
@@ -122,9 +122,18 @@ static void log_changes(uint32_t now)
             ESP_LOGI(TAG, "spinning (%d)", b->spins);
         }
         break;
-    case BOTTLE_POINT:
-        ESP_LOGI(TAG, "stopped, pointing %d degrees", bottle_angle(b, now) * 360 / BOTTLE_TURN);
+    case BOTTLE_POINT: {
+        int slice = bottle_slice(b, now);
+        if (slice >= 0) {
+            uint8_t name[BOTTLE_MAX_NAME];
+            int n = bottle_name(b, slice, name);
+            ESP_LOGI(TAG, "stopped, pointing %d degrees, at %.*s", bottle_angle(b, now) * 360 / BOTTLE_TURN, n,
+                     (const char *)name);
+        } else {
+            ESP_LOGI(TAG, "stopped, pointing %d degrees", bottle_angle(b, now) * 360 / BOTTLE_TURN);
+        }
         break;
+    }
     case BOTTLE_CHOOSE:
         ESP_LOGI(TAG, "truth or dare?");
         break;
@@ -156,7 +165,8 @@ esp_err_t bottle_screen_next(uint32_t *delay_ms)
         bottle_choose(s_game, now, choose == 1);
     }
     // Between frames, so the screen's lines are quiet (imu.c). How fast it's
-    // turning on the table, and how far it's tipped, lying flat.
+    // turning on the table, and how far its top edge has dipped (away from
+    // whoever reads it) or risen (towards them).
     imu_poll();
     imu_sample_t sample;
     int spin = BOTTLE_NO_READING;
@@ -167,7 +177,7 @@ esp_err_t bottle_screen_next(uint32_t *delay_ms)
         imu_tilt_t t;
         imu_upright(IMU_FLAT, 0, up);
         if (imu_tilt(sample.accel, up, 0, &t)) {
-            tilt = t.roll;
+            tilt = t.pitch;
         }
     }
     bottle_tick(s_game, now, spin, tilt);

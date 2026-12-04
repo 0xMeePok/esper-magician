@@ -125,7 +125,7 @@ function BottleScreen() {
   const deck = useMemo(() => {
     const family = BUILT_IN_PROMPTS.filter((list) => list.rating === 'family')
     const of = (kind: string) => family.filter((list) => list.kind === kind).flatMap((list) => list.prompts)
-    return parseBottle(packBottle(of('truth'), of('dare')))
+    return parseBottle(packBottle(of('truth'), of('dare'), 6, ['Sam', 'Alex', 'Jo', 'Max', 'Lee', 'Kim']))
   }, [])
   const game = useRef<{ b: ReturnType<typeof newBottle>; from: number; dare: boolean } | null>(null)
   const ref = useScreenCanvas((ctx, t, image) => {
@@ -388,7 +388,7 @@ export default function HomePage() {
         <section className="home-section" aria-labelledby="home-what">
           <div className="home-section__head">
             <h2 id="home-what">What goes on it</h2>
-            <span className="home-section__meta">7 things · show / play / link</span>
+            <span className="home-section__meta">{CARDS.length} things · show / play / link</span>
           </div>
           <ul className="home-cards">
             {CARDS.map((card) => (

@@ -73,9 +73,9 @@ int main(int argc, char **argv)
         }
     }
     fclose(out);
-    printf("{\"phase\":%d,\"angle\":%d,\"prompt\":%d,\"spins\":%d,\"truthDealt\":%d,\"dareDealt\":%d,\"gyro\":%d,"
+    printf("{\"phase\":%d,\"angle\":%d,\"slice\":%d,\"prompt\":%d,\"spins\":%d,\"truthDealt\":%d,\"dareDealt\":%d,\"gyro\":%d,"
            "\"rng\":%u,\"key\":%u}\n",
-           (int)b.phase, bottle_angle(&b, last), b.prompt, b.spins, b.truth_dealt, b.dare_dealt, b.gyro ? 1 : 0,
+           (int)b.phase, bottle_angle(&b, last), bottle_slice(&b, last), b.prompt, b.spins, b.truth_dealt, b.dare_dealt, b.gyro ? 1 : 0,
            (unsigned)b.rng, (unsigned)bottle_key(&b, last));
     return 0;
 }

@@ -7,6 +7,11 @@
 
 #define BG RGB(22, 18, 44)
 #define TABLE RGB(92, 56, 36)
+#define TABLE_B RGB(122, 78, 46)  // every other slice
+#define TABLE_C RGB(106, 66, 40)  // the last of an odd number, so no two side by side match
+#define SLICE_LIT RGB(214, 160, 64) // the slice it points to
+#define NAME RGB(244, 228, 186)
+#define NAME_LIT RGB(52, 30, 20)
 #define RIM RGB(140, 90, 52)
 #define SHADOW RGB(52, 30, 20)
 #define GLASS RGB(40, 150, 80)
@@ -25,9 +30,11 @@
 #define MINT RGB(130, 232, 160)
 #define ORANGE RGB(255, 150, 60)
 
-#define CELL 5      // the bottle and the table are drawn in blocks this big
+#define CELL BOTTLE_CELL
 #define TABLE_R 160 // the table's radius, in half pixels
 #define RIM_R 146   // and where its rim starts
+#define NAME_R 52   // how far out the slices' names sit, in pixels
+#define NAME_FITS 7 // letters of a name that fit on the table (all of it shows at the top)
 #define BLINK_MS 250
 
 // ---- Letters: 5 x 7 dots, as in Forehead (guess_core.c) ----
@@ -109,14 +116,31 @@ static int sin256(int a)
 bool bottle_parse(const uint8_t *p, size_t len, bottle_deck_t *d)
 {
     memset(d, 0, sizeof(*d));
-    if (len < 8 || len > BOTTLE_MAX_BYTES || memcmp(p, "BOTL", 4) != 0 || (p[4] | p[5] << 8) != 1) {
+    if (len < 8 || len > BOTTLE_MAX_BYTES || memcmp(p, "BOTL", 4) != 0) {
         return false;
     }
+    int version = p[4] | p[5] << 8;
     int truths = p[6], dares = p[7];
-    if (truths > BOTTLE_MAX_PROMPTS || dares > BOTTLE_MAX_PROMPTS) {
+    if ((version != 1 && version != 2) || truths > BOTTLE_MAX_PROMPTS || dares > BOTTLE_MAX_PROMPTS) {
         return false;
     }
     size_t at = 8;
+    if (version == 2) {
+        int slices = len > 8 ? p[8] : -1;
+        if (slices != 0 && (slices < BOTTLE_MIN_SLICES || slices > BOTTLE_MAX_SLICES)) {
+            return false;
+        }
+        at = 9;
+        for (int k = 0; k < slices; k++) {
+            int n = at < len ? p[at] : -1;
+            if (n < 0 || n > BOTTLE_MAX_NAME || at + 1 + (size_t)n > len) {
+                return false;
+            }
+            d->name_at[k] = (uint16_t)at;
+            at += 1 + (size_t)n;
+        }
+        d->slices = slices;
+    }
     for (int k = 0; k < truths + dares; k++) {
         if (at >= len) {
             return false;
@@ -162,6 +186,26 @@ void bottle_init(bottle_t *b, const bottle_deck_t *deck, uint32_t seed)
     b->dir = 1;
     b->angle = (int)rnd(b, BOTTLE_TURN);
     b->still = true;
+    // Which slice each block of the table is in: the nearest of 256 ways round.
+    memset(b->wedge, 255, sizeof(b->wedge));
+    int n = deck->slices;
+    for (int cy = 0; n && cy < BOTTLE_CELLS_Y; cy++) {
+        for (int cx = 0; cx < BOTTLE_CELLS_X; cx++) {
+            int x2 = cx * 2 * CELL + CELL - BOTTLE_W, y2 = cy * 2 * CELL + CELL - BOTTLE_H;
+            if (x2 * x2 + y2 * y2 >= RIM_R * RIM_R) {
+                continue;
+            }
+            int best = 0, most = x2 * sin256(0) - y2 * sin256(64);
+            for (int a = 1; a < 256; a++) {
+                int dot = x2 * sin256(a) - y2 * sin256(a + 64);
+                if (dot > most) {
+                    most = dot;
+                    best = a;
+                }
+            }
+            b->wedge[cy * BOTTLE_CELLS_X + cx] = (uint8_t)(best * n / 256);
+        }
+    }
 }
 
 static int wrap_angle(int a)
@@ -286,7 +330,7 @@ void bottle_tick(bottle_t *b, uint32_t now, int spin_dps, int tilt)
             b->held = 0;
             break;
         }
-        int way = tilt >= BOTTLE_TILT_DEG ? 2 : tilt <= -BOTTLE_TILT_DEG ? 1 : 0;
+        int way = tilt >= BOTTLE_TILT_DEG ? 2 : tilt <= -BOTTLE_TILT_DEG ? 1 : 0; // away: dare; towards: truth
         if (tilt <= BOTTLE_LEVEL_DEG && tilt >= -BOTTLE_LEVEL_DEG) {
             b->level = true;
         }
@@ -320,6 +364,27 @@ const uint8_t *bottle_prompt(const bottle_t *b, int *len)
     return d->data + at + 1;
 }
 
+int bottle_slice(const bottle_t *b, uint32_t now)
+{
+    int n = b->deck->slices;
+    return n ? ((bottle_angle(b, now) >> 4) * n) >> 8 : -1;
+}
+
+int bottle_name(const bottle_t *b, int k, uint8_t *out)
+{
+    const uint8_t *at = b->deck->data + b->deck->name_at[k];
+    if (*at) {
+        memcpy(out, at + 1, *at);
+        return *at;
+    }
+    int len = 0;
+    if (k + 1 >= 10) {
+        out[len++] = (uint8_t)('0' + (k + 1) / 10);
+    }
+    out[len++] = (uint8_t)('0' + (k + 1) % 10);
+    return len;
+}
+
 static bool blinking(const bottle_t *b, uint32_t now)
 {
     return b->phase == BOTTLE_POINT && ((now - b->since) / BLINK_MS) % 2 == 0;
@@ -350,6 +415,11 @@ typedef struct {
     bool bottle;
     item_t items[MAX_ITEMS];
     int n;
+    item_t names[BOTTLE_MAX_SLICES]; // on the table, under the bottle
+    int names_n;
+    int lit;                          // the slice lit up, or -1
+    uint8_t name_buf[BOTTLE_MAX_SLICES][BOTTLE_MAX_NAME];
+    uint8_t shout[BOTTLE_MAX_NAME + 1];
 } view_t;
 
 static void add(view_t *v, const uint8_t *text, int len, int x, int y, int scale, uint16_t colour)
@@ -431,11 +501,38 @@ static void block(view_t *v, const uint8_t *t, int len, int x0, int y0, int w, i
 
 #define TEXT(s) (const uint8_t *)(s), (int)(sizeof(s) - 1)
 
-static void build(const bottle_t *b, view_t *v)
+// Where a slice's name goes: centred in it, NAME_R out from the middle, as many
+// letters as fit across it.
+static void place_names(const bottle_t *b, view_t *v)
+{
+    int n = b->deck->slices;
+    int per = 364 / n / 6;
+    per = per < 2 ? 2 : per > NAME_FITS ? NAME_FITS : per;
+    v->names_n = 0;
+    for (int k = 0; k < n; k++) {
+        int len = bottle_name(b, k, v->name_buf[k]);
+        len = len < per ? len : per;
+        int mid = (2 * k + 1) * 256 / (2 * n);
+        int x = BOTTLE_W / 2 + ((NAME_R * sin256(mid)) >> 10);
+        int y = BOTTLE_H / 2 - ((NAME_R * sin256(mid + 64)) >> 10);
+        v->names[v->names_n++] = (item_t){v->name_buf[k], len, x - (len * 6 - 1) / 2, y - 3, 1, k == v->lit ? NAME_LIT : NAME};
+    }
+}
+
+static void build(const bottle_t *b, uint32_t now, view_t *v)
 {
     v->n = 0;
+    v->names_n = 0;
     v->bg = BG;
     v->bottle = true;
+    int slice = bottle_slice(b, now);
+    bool lit = b->phase == BOTTLE_CHOOSE || blinking(b, now);
+    v->lit = lit ? slice : -1;
+    int name_len = 0;
+    if (slice >= 0) {
+        name_len = bottle_name(b, slice, v->shout);
+        place_names(b, v);
+    }
     switch (b->phase) {
     case BOTTLE_READY:
     case BOTTLE_SPIN:
@@ -449,16 +546,30 @@ static void build(const bottle_t *b, view_t *v)
         }
         break;
     case BOTTLE_POINT:
-        block(v, TEXT("THIS WAY!"), 0, 12, BOTTLE_W, 40, 3, GOLD);
+        if (slice >= 0) {
+            v->shout[name_len] = '!';
+            block(v, v->shout, name_len + 1, 0, 12, BOTTLE_W, 40, 3, GOLD);
+        } else {
+            block(v, TEXT("THIS WAY!"), 0, 12, BOTTLE_W, 40, 3, GOLD);
+        }
         break;
     case BOTTLE_CHOOSE:
-        block(v, TEXT("TRUTH OR DARE?"), 0, 12, BOTTLE_W, 40, 3, GOLD);
-        add(v, TEXT("TRUTH"), 10, 280, 2, MINT);
-        add(v, TEXT("DARE"), BOTTLE_W - 10 - 46, 280, 2, ORANGE);
-        if (b->gyro) {
-            add(v, TEXT("TIP LEFT"), 10, 266, 1, DIM);
-            add(v, TEXT("TIP RIGHT"), BOTTLE_W - 10 - 53, 266, 1, DIM);
+        if (slice >= 0) {
+            block(v, v->shout, name_len, 0, 6, BOTTLE_W, 22, 3, GOLD);
+            block(v, TEXT("TRUTH OR DARE?"), 0, 34, BOTTLE_W, 16, 2, WHITE);
         } else {
+            block(v, TEXT("TRUTH OR DARE?"), 0, 12, BOTTLE_W, 40, 3, GOLD);
+        }
+        if (b->gyro) {
+            // Lifted and tilted: towards whoever reads it, or away (its top edge down).
+            block(v, TEXT("LIFT IT AND TILT IT"), 0, 250, BOTTLE_W, 8, 1, DIM);
+            add(v, TEXT("TRUTH"), 8, 264, 2, MINT);
+            add(v, TEXT("TOWARDS YOU"), 72, 268, 1, WHITE);
+            add(v, TEXT("DARE"), 8, 288, 2, ORANGE);
+            add(v, TEXT("AWAY FROM YOU"), 72, 292, 1, WHITE);
+        } else {
+            add(v, TEXT("TRUTH"), 10, 280, 2, MINT);
+            add(v, TEXT("DARE"), BOTTLE_W - 10 - 46, 280, 2, ORANGE);
             block(v, TEXT("PICK ON THE WEBSITE"), 0, 300, BOTTLE_W, 12, 1, DIM);
         }
         break;
@@ -468,13 +579,16 @@ static void build(const bottle_t *b, view_t *v)
         v->bg = dare ? BG_DARE : BG_TRUTH;
         v->bottle = false;
         if (dare) {
-            block(v, TEXT("DARE"), 0, 16, BOTTLE_W, 40, 5, ORANGE);
+            block(v, TEXT("DARE"), 0, 10, BOTTLE_W, 36, 5, ORANGE);
         } else {
-            block(v, TEXT("TRUTH"), 0, 16, BOTTLE_W, 40, 5, MINT);
+            block(v, TEXT("TRUTH"), 0, 10, BOTTLE_W, 36, 5, MINT);
+        }
+        if (slice >= 0) {
+            block(v, v->shout, name_len, 0, 50, BOTTLE_W, 14, 2, WHITE);
         }
         int len;
         const uint8_t *text = bottle_prompt(b, &len);
-        block(v, text, len, 8, 66, BOTTLE_W - 16, 196, 3, WHITE);
+        block(v, text, len, 8, 70, BOTTLE_W - 16, 192, 3, WHITE);
         if (b->gyro) {
             block(v, TEXT("TWIST TO SPIN AGAIN"), 0, 276, BOTTLE_W, 36, 2, DIM);
         } else {
@@ -517,32 +631,78 @@ static bool bottle_at(int x2, int y2, int s, int c, bool lit, uint16_t *out)
 }
 
 // One block of the table and the bottle: its middle at (x2, y2) half pixels from the screen's.
-static uint16_t cell(int x2, int y2, int s, int c, bool lit)
+
+// The table under block (cx, cy): its slice's colour, the lit one, the rim, or
+// nothing (the background).
+static uint16_t table_at(const bottle_t *b, int cx, int cy, int x2, int y2, int lit)
 {
-    uint16_t colour = BG;
     int d2 = x2 * x2 + y2 * y2;
-    if (d2 < TABLE_R * TABLE_R) {
-        colour = d2 >= RIM_R * RIM_R ? RIM : TABLE;
-        uint16_t shade;
-        if (bottle_at(x2 - 2 * CELL, y2 - 2 * CELL, s, c, false, &shade)) {
-            colour = SHADOW; // the bottle's shadow, a block down and right
+    if (d2 >= TABLE_R * TABLE_R) {
+        return BG;
+    }
+    if (d2 >= RIM_R * RIM_R) {
+        return RIM;
+    }
+    int n = b->deck->slices;
+    int k = b->wedge[cy * BOTTLE_CELLS_X + cx];
+    if (!n || k == 255) {
+        return TABLE;
+    }
+    if (k == lit) {
+        return SLICE_LIT;
+    }
+    return n % 2 && k == n - 1 ? TABLE_C : k % 2 ? TABLE_B : TABLE;
+}
+
+// One block of the table and the bottle; `glass` says if it's the bottle.
+static uint16_t cell(const bottle_t *b, int cx, int cy, int s, int c, bool cap_lit, int lit, bool *glass)
+{
+    int x2 = cx * 2 * CELL + CELL - BOTTLE_W, y2 = cy * 2 * CELL + CELL - BOTTLE_H;
+    uint16_t colour = table_at(b, cx, cy, x2, y2, lit);
+    uint16_t shade;
+    if (colour != BG && bottle_at(x2 - 2 * CELL, y2 - 2 * CELL, s, c, false, &shade)) {
+        colour = SHADOW; // the bottle's shadow, a block down and right
+    }
+    uint16_t bottle;
+    *glass = bottle_at(x2, y2, s, c, cap_lit, &bottle);
+    return *glass ? bottle : colour;
+}
+
+static void draw_text(const item_t *it, int y, uint16_t *line, const bool *under)
+{
+    if (y < it->y || y >= it->y + 7 * it->scale) {
+        return;
+    }
+    int gy = (y - it->y) / it->scale;
+    for (int k = 0; k < it->len; k++) {
+        const uint8_t *dots = glyph(it->text[k]);
+        if (!dots) {
+            continue;
+        }
+        int x0 = it->x + k * 6 * it->scale;
+        for (int col = 0; col < 5; col++) {
+            if (!(dots[gy] & (0x10 >> col))) {
+                continue;
+            }
+            for (int p = 0; p < it->scale; p++) {
+                int x = x0 + col * it->scale + p;
+                if (x >= 0 && x < BOTTLE_W && !(under && under[x / CELL])) {
+                    line[x] = it->colour;
+                }
+            }
         }
     }
-    uint16_t glass;
-    if (bottle_at(x2, y2, s, c, lit, &glass)) {
-        colour = glass;
-    }
-    return colour;
 }
 
 void bottle_render(const bottle_t *b, uint32_t now, int y0, int rows, uint16_t *out)
 {
     static view_t v; // one renderer at a time; too big for a small task's stack
-    build(b, &v);
+    build(b, now, &v);
     int a = bottle_angle(b, now) >> 4;
     int s = sin256(a), c = sin256(a + 64);
-    bool lit = blinking(b, now);
-    uint16_t cells[BOTTLE_W / CELL];
+    bool cap_lit = blinking(b, now);
+    uint16_t cells[BOTTLE_CELLS_X];
+    bool glass[BOTTLE_CELLS_X];
     int cells_row = -1;
     for (int r = 0; r < rows; r++) {
         int y = y0 + r;
@@ -551,12 +711,15 @@ void bottle_render(const bottle_t *b, uint32_t now, int y0, int rows, uint16_t *
             int cy = y / CELL;
             if (cy != cells_row) {
                 cells_row = cy;
-                for (int cx = 0; cx < BOTTLE_W / CELL; cx++) {
-                    cells[cx] = cell(cx * 2 * CELL + CELL - BOTTLE_W, cy * 2 * CELL + CELL - BOTTLE_H, s, c, lit);
+                for (int cx = 0; cx < BOTTLE_CELLS_X; cx++) {
+                    cells[cx] = cell(b, cx, cy, s, c, cap_lit, v.lit, &glass[cx]);
                 }
             }
             for (int x = 0; x < BOTTLE_W; x++) {
                 line[x] = cells[x / CELL];
+            }
+            for (int i = 0; i < v.names_n; i++) {
+                draw_text(&v.names[i], y, line, glass); // under the bottle
             }
         } else {
             for (int x = 0; x < BOTTLE_W; x++) {
@@ -564,29 +727,7 @@ void bottle_render(const bottle_t *b, uint32_t now, int y0, int rows, uint16_t *
             }
         }
         for (int i = 0; i < v.n; i++) {
-            const item_t *it = &v.items[i];
-            if (y < it->y || y >= it->y + 7 * it->scale) {
-                continue;
-            }
-            int gy = (y - it->y) / it->scale;
-            for (int k = 0; k < it->len; k++) {
-                const uint8_t *dots = glyph(it->text[k]);
-                if (!dots) {
-                    continue;
-                }
-                int x0 = it->x + k * 6 * it->scale;
-                for (int col = 0; col < 5; col++) {
-                    if (!(dots[gy] & (0x10 >> col))) {
-                        continue;
-                    }
-                    for (int p = 0; p < it->scale; p++) {
-                        int x = x0 + col * it->scale + p;
-                        if (x >= 0 && x < BOTTLE_W) {
-                            line[x] = it->colour;
-                        }
-                    }
-                }
-            }
+            draw_text(&v.items[i], y, line, NULL);
         }
     }
 }

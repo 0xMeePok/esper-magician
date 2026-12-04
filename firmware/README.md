@@ -83,16 +83,19 @@ over: got 7, passed 3").
 **Spin the Bottle** (media kind 8, `main/bottle_core.h`) is for the screen
 lying flat on the table. The website's Bottle page sends the truths and dares
 ticked there (family-friendly and 18+ lists built in, and any the person types),
-up to 120 of each. A pixel bottle lies on a round table; a quick twist of the
+up to 120 of each, and how many slices to cut the table into (none, or 2 to 20)
+with a name for each. A pixel bottle lies on a round table; a quick twist of the
 screen on the table (the gyro turning faster than 150°/s) spins it, faster for
 a harder twist, and it slows evenly to a stop. Its cap flashes at whoever it
-points to for 1.5 s, then it asks "truth or dare?": tipped 30° left for a truth
-or right for a dare (after lying within 15° of level), it deals one, shuffled
-so none comes up twice until all have. With only truths or only dares it goes
-straight to one; with neither it's just the bottle. Without the gyro board, or
-as well as it, the website spins and picks over USB ("bottle spin", "bottle
-truth", "bottle dare"). The log says what happens ("bottle: stopped, pointing
-212 degrees", "bottle: dare: TWERK FOR 20 SECONDS.").
+points to for 1.5 s (with slices, their slice lights up and their name shows),
+then it asks "truth or dare?": lifted and tilted 30° towards whoever reads it
+(its top edge up) for a truth, or away (its top edge down) for a dare, after
+lying within 15° of level. It deals one, shuffled so none comes up twice until
+all have. With only truths or only dares it goes straight to one; with neither
+it's just the bottle. Without the gyro board, or as well as it, the website
+spins and picks over USB ("bottle spin", "bottle truth", "bottle dare"). The
+log says what happens ("bottle: stopped, pointing 212 degrees, at SAM",
+"bottle: dare: TWERK FOR 20 SECONDS.").
 
 A text design from the website's Text page (media kind 3, see
 `main/scene_format.h`) is a background plus up to 32 sprites: pictures with

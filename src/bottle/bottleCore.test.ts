@@ -22,6 +22,8 @@ import {
   bottleKey,
   bottlePhase,
   bottlePrompt,
+  bottleName,
+  bottleSlice,
   bottleSpin,
   bottleTick,
   newBottle,
@@ -44,8 +46,11 @@ beforeAll(() => {
 
 const of = (kind: 'truth' | 'dare') => BUILT_IN_PROMPTS.filter((deck) => deck.kind === kind).flatMap((deck) => deck.prompts)
 const ALL = { truths: of('truth'), dares: of('dare') }
-const LISTS: Record<string, { truths: string[]; dares: string[] }> = {
+const LISTS: Record<string, { truths: string[]; dares: string[]; slices?: number; names?: string[] }> = {
   all: ALL,
+  six: { ...ALL, slices: 6, names: ['Sam', 'Alex', '', 'Jo-Jo', 'Maximiliana', 'Kim'] },
+  two: { ...ALL, slices: 2, names: ['Left team', 'Right team'] },
+  twenty: { ...ALL, slices: 20, names: Array.from({ length: 20 }, (_, k) => (k % 3 ? `P${k}` : '')) },
   truths: { truths: ['Who here would you call at 3 a.m.?', 'A'.repeat(200)], dares: [] },
   dares: { truths: [], dares: ['Supercalifragilisticexpialidociously long word in a dare!'] },
   none: { truths: [], dares: [] },
@@ -53,7 +58,8 @@ const LISTS: Record<string, { truths: string[]; dares: string[] }> = {
 
 /** Plays steps as bottle_host does (see firmware/test/bottle_host.c). */
 function playTs(list: string, seed: number, steps: string[]): { frames: Uint8Array; end: Record<string, number> } {
-  const b = newBottle(parseBottle(packBottle(LISTS[list]!.truths, LISTS[list]!.dares))!, seed)
+  const l = LISTS[list]!
+  const b = newBottle(parseBottle(packBottle(l.truths, l.dares, l.slices, l.names))!, seed)
   const chunks: Uint8Array[] = []
   let last = 0
   for (const step of steps) {
@@ -76,6 +82,7 @@ function playTs(list: string, seed: number, steps: string[]): { frames: Uint8Arr
     end: {
       phase: b.phase,
       angle: bottleAngle(b, last),
+      slice: bottleSlice(b, last),
       prompt: b.prompt,
       spins: b.spins,
       truthDealt: b.truthDealt,
@@ -89,7 +96,8 @@ function playTs(list: string, seed: number, steps: string[]): { frames: Uint8Arr
 
 function playC(name: string, list: string, seed: number, steps: string[]) {
   const payload = join(work, `${name}.bin`)
-  writeFileSync(payload, packBottle(LISTS[list]!.truths, LISTS[list]!.dares))
+  const l = LISTS[list]!
+  writeFileSync(payload, packBottle(l.truths, l.dares, l.slices, l.names))
   const output = join(work, `${name}.raw`)
   const run = spawnSync(host, [payload, output, String(seed), ...steps], { encoding: 'utf8' })
   if (run.status !== 0) throw new Error(run.stderr)
@@ -121,7 +129,7 @@ const PLAYS: { name: string; list: string; seed: number; steps: string[] }[] = [
     steps: ['t0:n', 'f0', 's100:50,0', ...frames(150, 6000, 333), 't7000:n', 'f7000', 't7100:n', 'f7100', 't8700:n', 'f8700', 'c8800:1', 'f8800', 'c9000:0', 'f9000'],
   },
   {
-    name: 'twisted on the table, then tipped right for a dare and left for a truth after another twist',
+    name: 'twisted on the table, then tilted away for a dare and towards for a truth after another twist',
     list: 'all',
     seed: 7,
     steps: [
@@ -150,6 +158,24 @@ const PLAYS: { name: string; list: string; seed: number; steps: string[] }[] = [
     list: 'dares',
     seed: 5,
     steps: ['s0:0,-1', 'f1000', ...still(100, 5000), 'f5100', ...still(5200, 1600), 'f6800'],
+  },
+  {
+    name: 'six named slices: it lights up whoever it stops on, and names them',
+    list: 'six',
+    seed: 21,
+    steps: ['t0:0', 'f0', 's100:60,1', 'f1500', ...still(200, 6000), 'f6200', 'f6300', ...still(6400, 1500), 'f7900', 't8000:0,-40', 't8200:0,-40', 'f8200', 'c8300:1', 'f8300'],
+  },
+  {
+    name: 'two slices, spun from the website',
+    list: 'two',
+    seed: 4,
+    steps: ['s0:20,-1', ...still(100, 7500), 'f7600', 'c7700:0', 'f7700'],
+  },
+  {
+    name: 'twenty slices, some unnamed',
+    list: 'twenty',
+    seed: 13,
+    steps: ['t0:n', 'f0', 's100:90,0', 'f2000', 't9000:n', 'f9000', 't10600:n', 'f10600'],
   },
   {
     name: 'just the bottle',
@@ -186,7 +212,11 @@ describe('Spin the Bottle', () => {
 
   it('packs the lists and reads them back', () => {
     const d = parseBottle(packBottle(['Who’s your crush?', '☕', ' '], ['Sing!']))!
-    expect([d.truths, d.dares]).toEqual([1, 1])
+    expect([d.truths, d.dares, d.slices]).toEqual([1, 1, 0])
+    const named = newBottle(parseBottle(packBottle([], [], 3, ['Zoë', '', 'A really long name here']))!, 1)
+    expect([0, 1, 2].map((k) => bottleName(named, k))).toEqual(['ZOE', '2', 'A REALLY LON'])
+    expect(parseBottle(packBottle([], [], 1))!.slices).toBe(0) // one slice is none
+    expect(parseBottle(packBottle([], [], 40))!.slices).toBe(20)
     expect(parseBottle(packBottle(ALL.truths, ALL.dares))).not.toBeNull()
     expect(parseBottle(new Uint8Array(20))).toBeNull()
   })
@@ -209,5 +239,32 @@ describe('Spin the Bottle', () => {
     expect([...seen].sort()).toEqual(['ONE', 'THREE', 'TWO'])
     bottleChoose(b, 13000, true)
     expect([bottlePhase(b), bottlePrompt(b)]).toEqual(['dare', 'DARE'])
+  })
+
+  it('cuts the table into slices clockwise from the top, and knows which it points to', () => {
+    const b = newBottle(parseBottle(packBottle([], [], 4, ['N', 'E', 'S', 'W']))!, 1)
+    for (const [angle, name] of [[100, 'N'], [1100, 'E'], [2100, 'S'], [3100, 'W'], [4000, 'W']] as const) {
+      b.angle = angle
+      expect(bottleName(b, bottleSlice(b, 0))).toBe(name)
+    }
+    // Just right of straight up from the middle is the first slice; just left of straight down, the third.
+    expect(b.wedge[20 * 34 + 17]).toBe(0)
+    expect(b.wedge[44 * 34 + 16]).toBe(2)
+    expect(b.wedge[2 * 34 + 17]).toBe(255) // off the table
+  })
+
+  it('takes tilting towards you (top edge up) as truth and away (top edge down) as dare', () => {
+    const deck = parseBottle(packBottle(['T'], ['D']))!
+    for (const [tilt, kind] of [[-40, 'truth'], [40, 'dare']] as const) {
+      const b = newBottle(deck, 3)
+      bottleSpin(b, 0)
+      bottleTick(b, 10000, 0)
+      bottleTick(b, 12000, 0)
+      expect(bottlePhase(b)).toBe('choose')
+      bottleTick(b, 12050, 0) // lying level first
+      bottleTick(b, 12100, 0, tilt)
+      bottleTick(b, 12300, 0, tilt)
+      expect(bottlePhase(b)).toBe(kind)
+    }
   })
 })

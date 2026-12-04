@@ -10,7 +10,10 @@ export const BOTTLE_W = 170
 export const BOTTLE_H = 320
 export const BOTTLE_MAX_PROMPTS = 120
 export const BOTTLE_MAX_PROMPT = 90
-export const BOTTLE_MAX_BYTES = 8 + 2 * BOTTLE_MAX_PROMPTS * (1 + BOTTLE_MAX_PROMPT)
+export const BOTTLE_MIN_SLICES = 2
+export const BOTTLE_MAX_SLICES = 20
+export const BOTTLE_MAX_NAME = 12
+export const BOTTLE_MAX_BYTES = 9 + BOTTLE_MAX_SLICES * (1 + BOTTLE_MAX_NAME) + 2 * BOTTLE_MAX_PROMPTS * (1 + BOTTLE_MAX_PROMPT)
 export const BOTTLE_NO_READING = 100000
 export const BOTTLE_TURN = 4096
 const FRICTION = 2600
@@ -24,6 +27,11 @@ export const BOTTLE_POINT_MS = 1500
 const rgb = (r: number, g: number, b: number) => ((r >> 3) << 11) | ((g >> 2) << 5) | (b >> 3)
 const BG = rgb(22, 18, 44)
 const TABLE = rgb(92, 56, 36)
+const TABLE_B = rgb(122, 78, 46)
+const TABLE_C = rgb(106, 66, 40)
+const SLICE_LIT = rgb(214, 160, 64)
+const NAME = rgb(244, 228, 186)
+const NAME_LIT = rgb(52, 30, 20)
 const RIM = rgb(140, 90, 52)
 const SHADOW = rgb(52, 30, 20)
 const GLASS = rgb(40, 150, 80)
@@ -43,6 +51,10 @@ const MINT = rgb(130, 232, 160)
 const ORANGE = rgb(255, 150, 60)
 
 const CELL = 5
+const CELLS_X = BOTTLE_W / CELL
+const CELLS_Y = BOTTLE_H / CELL
+const NAME_R = 52
+const NAME_FITS = 7
 const TABLE_R = 160
 const RIM_R = 146
 const BLINK_MS = 250
@@ -77,27 +89,51 @@ const ascii = (text: string) => Array.from(text, (ch) => ch.charCodeAt(0) & 0xff
 /** A truth or dare as the screen's font draws it (capitals, the marks it has), or '' if nothing's left. */
 export const promptText = (text: string) => screenText(text, BOTTLE_MAX_PROMPT)
 
-/** The truths and dares as the screen reads them, each made drawable, empty ones left out. */
-export function packBottle(truths: readonly string[], dares: readonly string[]): Uint8Array {
+/** A player's name as the screen draws it, or '' (the screen shows the slice's number). */
+export const nameText = (text: string) => screenText(text, BOTTLE_MAX_NAME)
+
+/**
+ * The truths and dares as the screen reads them, each made drawable, empty ones left out, and the
+ * table cut into `slices` (0 for none, else 2..20) named `names`, clockwise from the top.
+ */
+export function packBottle(truths: readonly string[], dares: readonly string[], slices = 0, names: readonly string[] = []): Uint8Array {
   const fit = (list: readonly string[]) => list.map(promptText).filter(Boolean).slice(0, BOTTLE_MAX_PROMPTS)
   const t = fit(truths)
   const d = fit(dares)
-  const bytes: number[] = [0x42, 0x4f, 0x54, 0x4c, 1, 0, t.length, d.length]
+  const n = slices >= BOTTLE_MIN_SLICES ? Math.min(slices, BOTTLE_MAX_SLICES) : 0
+  const bytes: number[] = [0x42, 0x4f, 0x54, 0x4c, 2, 0, t.length, d.length, n]
+  for (let k = 0; k < n; k++) {
+    const name = nameText(names[k] ?? '')
+    bytes.push(name.length, ...ascii(name))
+  }
   for (const prompt of [...t, ...d]) bytes.push(prompt.length, ...ascii(prompt))
   return new Uint8Array(bytes)
 }
 
-export type BottleDeck = { data: Uint8Array; truths: number; dares: number; truthAt: number[]; dareAt: number[] }
+export type BottleDeck = { data: Uint8Array; truths: number; dares: number; slices: number; nameAt: number[]; truthAt: number[]; dareAt: number[] }
 
 /** The payload read as the screen reads it, or null if it isn't one. */
 export function parseBottle(p: Uint8Array): BottleDeck | null {
   const len = p.length
-  if (len < 8 || len > BOTTLE_MAX_BYTES || String.fromCharCode(...p.subarray(0, 4)) !== 'BOTL' || (p[4]! | (p[5]! << 8)) !== 1) return null
+  if (len < 8 || len > BOTTLE_MAX_BYTES || String.fromCharCode(...p.subarray(0, 4)) !== 'BOTL') return null
+  const version = p[4]! | (p[5]! << 8)
   const truths = p[6]!
   const dares = p[7]!
-  if (truths > BOTTLE_MAX_PROMPTS || dares > BOTTLE_MAX_PROMPTS) return null
-  const d: BottleDeck = { data: p, truths, dares, truthAt: [], dareAt: [] }
+  if ((version !== 1 && version !== 2) || truths > BOTTLE_MAX_PROMPTS || dares > BOTTLE_MAX_PROMPTS) return null
+  const d: BottleDeck = { data: p, truths, dares, slices: 0, nameAt: [], truthAt: [], dareAt: [] }
   let at = 8
+  if (version === 2) {
+    const slices = len > 8 ? p[8]! : -1
+    if (slices !== 0 && (slices < BOTTLE_MIN_SLICES || slices > BOTTLE_MAX_SLICES)) return null
+    at = 9
+    for (let k = 0; k < slices; k++) {
+      const n = at < len ? p[at]! : -1
+      if (n < 0 || n > BOTTLE_MAX_NAME || at + 1 + n > len) return null
+      d.nameAt.push(at)
+      at += 1 + n
+    }
+    d.slices = slices
+  }
   for (let k = 0; k < truths + dares; k++) {
     if (at >= len) return null
     const n = p[at]!
@@ -135,6 +171,7 @@ export type Bottle = {
   still: boolean
   gyro: boolean
   rng: number
+  wedge: Uint8Array
 }
 
 export const bottlePhase = (b: Bottle): BottlePhase => PHASES[b.phase]!
@@ -171,8 +208,28 @@ export function newBottle(deck: BottleDeck, seed: number): Bottle {
     still: true,
     gyro: false,
     rng: seed >>> 0 || 0x9e3779b9,
+    wedge: new Uint8Array(CELLS_X * CELLS_Y).fill(255),
   }
   b.angle = rnd(b, BOTTLE_TURN)
+  // Which slice each block of the table is in: the nearest of 256 ways round.
+  const n = deck.slices
+  for (let cy = 0; n && cy < CELLS_Y; cy++) {
+    for (let cx = 0; cx < CELLS_X; cx++) {
+      const x2 = cx * 2 * CELL + CELL - BOTTLE_W
+      const y2 = cy * 2 * CELL + CELL - BOTTLE_H
+      if (x2 * x2 + y2 * y2 >= RIM_R * RIM_R) continue
+      let best = 0
+      let most = x2 * sin256(0) - y2 * sin256(64)
+      for (let a = 1; a < 256; a++) {
+        const dot = x2 * sin256(a) - y2 * sin256(a + 64)
+        if (dot > most) {
+          most = dot
+          best = a
+        }
+      }
+      b.wedge[cy * CELLS_X + cx] = div(best * n, 256)
+    }
+  }
   return b
 }
 
@@ -246,7 +303,10 @@ export function bottleChoose(b: Bottle, now: number, dare: boolean) {
   if (ok && (dare ? b.deck.dares : b.deck.truths) > 0) deal(b, now, dare)
 }
 
-/** Moves the game on: the screen turning `spinDps` on the table (+ anticlockwise), tipped `tilt` (+ right side lower). */
+/**
+ * Moves the game on: the screen turning `spinDps` on the table (+ anticlockwise), and tilted `tilt`: + its top edge
+ * lower (away from whoever reads it: a dare), - higher (towards them: a truth).
+ */
 export function bottleTick(b: Bottle, now: number, spinDps: number, tilt = 0) {
   const reading = spinDps !== BOTTLE_NO_READING
   const rate = spinDps < 0 ? -spinDps : spinDps
@@ -291,6 +351,19 @@ export function bottlePrompt(b: Bottle): string | null {
   return String.fromCharCode(...b.deck.data.subarray(at + 1, at + 1 + b.deck.data[at]!))
 }
 
+/** The slice it points to at `now`, or -1 on a plain table. */
+export function bottleSlice(b: Bottle, now: number): number {
+  const n = b.deck.slices
+  return n ? ((bottleAngle(b, now) >> 4) * n) >> 8 : -1
+}
+
+/** Slice `k`'s name as the screen spells it, or its number when it has none. */
+export function bottleName(b: Bottle, k: number): string {
+  const at = b.deck.nameAt[k]!
+  const len = b.deck.data[at]!
+  return len ? String.fromCharCode(...b.deck.data.subarray(at + 1, at + 1 + len)) : String(k + 1)
+}
+
 const blinking = (b: Bottle, now: number) => b.phase === POINT && div(now - b.since, BLINK_MS) % 2 === 0
 
 /** Changes whenever the picture does: draw again only then. */
@@ -303,7 +376,7 @@ export function bottleKey(b: Bottle, now: number): number {
 // ---- Drawing ----
 
 type Item = { text: number[]; x: number; y: number; scale: number; colour: number }
-type View = { bg: number; bottle: boolean; items: Item[] }
+type View = { bg: number; bottle: boolean; items: Item[]; names: Item[]; lit: number }
 
 const MAX_ITEMS = 24
 const MAX_LINES = 10
@@ -360,9 +433,25 @@ function block(v: View, t: number[], x0: number, y0: number, w: number, h: numbe
   add(v, t.slice(0, Math.min(t.length, div(w + 1, 6))), x0, y0, 1, colour)
 }
 
-function build(b: Bottle): View {
-  const v: View = { bg: BG, bottle: true, items: [] }
+function placeNames(b: Bottle, v: View) {
+  const n = b.deck.slices
+  const per = Math.min(Math.max(div(div(364, n), 6), 2), NAME_FITS)
+  for (let k = 0; k < n; k++) {
+    const text = ascii(bottleName(b, k)).slice(0, per)
+    const mid = div((2 * k + 1) * 256, 2 * n)
+    const x = BOTTLE_W / 2 + ((NAME_R * sin256(mid)) >> 10)
+    const y = BOTTLE_H / 2 - ((NAME_R * sin256(mid + 64)) >> 10)
+    v.names.push({ text, x: x - div(text.length * 6 - 1, 2), y: y - 3, scale: 1, colour: k === v.lit ? NAME_LIT : NAME })
+  }
+}
+
+function build(b: Bottle, now: number): View {
+  const v: View = { bg: BG, bottle: true, items: [], names: [], lit: -1 }
   const W = BOTTLE_W
+  const slice = bottleSlice(b, now)
+  v.lit = b.phase === CHOOSE || blinking(b, now) ? slice : -1
+  const name = slice >= 0 ? ascii(bottleName(b, slice)) : []
+  if (slice >= 0) placeNames(b, v)
   switch (b.phase) {
     case READY:
     case SPIN:
@@ -370,24 +459,33 @@ function build(b: Bottle): View {
       if (b.phase === READY) block(v, ascii(b.gyro ? 'TWIST IT TO SPIN' : 'SPIN IT FROM THE WEBSITE'), 0, 268, W, 40, 2, DIM)
       break
     case POINT:
-      block(v, ascii('THIS WAY!'), 0, 12, W, 40, 3, GOLD)
+      block(v, slice >= 0 ? [...name, 33] : ascii('THIS WAY!'), 0, 12, W, 40, 3, GOLD)
       break
     case CHOOSE:
-      block(v, ascii('TRUTH OR DARE?'), 0, 12, W, 40, 3, GOLD)
-      add(v, ascii('TRUTH'), 10, 280, 2, MINT)
-      add(v, ascii('DARE'), W - 10 - 46, 280, 2, ORANGE)
+      if (slice >= 0) {
+        block(v, name, 0, 6, W, 22, 3, GOLD)
+        block(v, ascii('TRUTH OR DARE?'), 0, 34, W, 16, 2, WHITE)
+      } else block(v, ascii('TRUTH OR DARE?'), 0, 12, W, 40, 3, GOLD)
       if (b.gyro) {
-        add(v, ascii('TIP LEFT'), 10, 266, 1, DIM)
-        add(v, ascii('TIP RIGHT'), W - 10 - 53, 266, 1, DIM)
-      } else block(v, ascii('PICK ON THE WEBSITE'), 0, 300, W, 12, 1, DIM)
+        block(v, ascii('LIFT IT AND TILT IT'), 0, 250, W, 8, 1, DIM)
+        add(v, ascii('TRUTH'), 8, 264, 2, MINT)
+        add(v, ascii('TOWARDS YOU'), 72, 268, 1, WHITE)
+        add(v, ascii('DARE'), 8, 288, 2, ORANGE)
+        add(v, ascii('AWAY FROM YOU'), 72, 292, 1, WHITE)
+      } else {
+        add(v, ascii('TRUTH'), 10, 280, 2, MINT)
+        add(v, ascii('DARE'), W - 10 - 46, 280, 2, ORANGE)
+        block(v, ascii('PICK ON THE WEBSITE'), 0, 300, W, 12, 1, DIM)
+      }
       break
     case TRUTH:
     case DARE: {
       const dare = b.phase === DARE
       v.bg = dare ? BG_DARE : BG_TRUTH
       v.bottle = false
-      block(v, ascii(dare ? 'DARE' : 'TRUTH'), 0, 16, W, 40, 5, dare ? ORANGE : MINT)
-      block(v, ascii(bottlePrompt(b) ?? ''), 8, 66, W - 16, 196, 3, WHITE)
+      block(v, ascii(dare ? 'DARE' : 'TRUTH'), 0, 10, W, 36, 5, dare ? ORANGE : MINT)
+      if (slice >= 0) block(v, name, 0, 50, W, 14, 2, WHITE)
+      block(v, ascii(bottlePrompt(b) ?? ''), 8, 70, W - 16, 192, 3, WHITE)
       block(v, ascii(b.gyro ? 'TWIST TO SPIN AGAIN' : 'SPIN AGAIN FROM THE WEBSITE'), 0, 276, W, 36, 2, DIM)
       break
     }
@@ -411,25 +509,53 @@ function bottleAt(x2: number, y2: number, s: number, c: number, lit: boolean): n
   return GLASS
 }
 
-function cell(x2: number, y2: number, s: number, c: number, lit: boolean): number {
-  let colour = BG
+function tableAt(b: Bottle, cx: number, cy: number, x2: number, y2: number, lit: number): number {
   const d2 = x2 * x2 + y2 * y2
-  if (d2 < TABLE_R * TABLE_R) {
-    colour = d2 >= RIM_R * RIM_R ? RIM : TABLE
-    if (bottleAt(x2 - 2 * CELL, y2 - 2 * CELL, s, c, false) >= 0) colour = SHADOW
-  }
-  const glass = bottleAt(x2, y2, s, c, lit)
-  return glass >= 0 ? glass : colour
+  if (d2 >= TABLE_R * TABLE_R) return BG
+  if (d2 >= RIM_R * RIM_R) return RIM
+  const n = b.deck.slices
+  const k = b.wedge[cy * CELLS_X + cx]!
+  if (!n || k === 255) return TABLE
+  if (k === lit) return SLICE_LIT
+  return n % 2 && k === n - 1 ? TABLE_C : k % 2 ? TABLE_B : TABLE
+}
+
+/** One block of the table and the bottle, and whether it's the bottle. */
+function cell(b: Bottle, cx: number, cy: number, s: number, c: number, capLit: boolean, lit: number): [number, boolean] {
+  const x2 = cx * 2 * CELL + CELL - BOTTLE_W
+  const y2 = cy * 2 * CELL + CELL - BOTTLE_H
+  let colour = tableAt(b, cx, cy, x2, y2, lit)
+  if (colour !== BG && bottleAt(x2 - 2 * CELL, y2 - 2 * CELL, s, c, false) >= 0) colour = SHADOW
+  const glass = bottleAt(x2, y2, s, c, capLit)
+  return glass >= 0 ? [glass, true] : [colour, false]
+}
+
+function drawText(it: Item, y: number, line: Uint16Array, under: Uint8Array | null) {
+  if (y < it.y || y >= it.y + 7 * it.scale) return
+  const gy = div(y - it.y, it.scale)
+  it.text.forEach((ch, k) => {
+    const dots = glyph(ch)
+    if (!dots) return
+    const x0 = it.x + k * 6 * it.scale
+    for (let col = 0; col < 5; col++) {
+      if (!(dots[gy]! & (0x10 >> col))) continue
+      for (let p = 0; p < it.scale; p++) {
+        const x = x0 + col * it.scale + p
+        if (x >= 0 && x < BOTTLE_W && !(under && under[div(x, CELL)])) line[x] = it.colour
+      }
+    }
+  })
 }
 
 /** Draws rows y0..y0+rows-1 of the picture into `out` (BOTTLE_W a row), as the screen does. */
 export function renderBottle(b: Bottle, now: number, y0: number, rows: number, out: Uint16Array) {
-  const v = build(b)
+  const v = build(b, now)
   const a = bottleAngle(b, now) >> 4
   const s = sin256(a)
   const c = sin256(a + 64)
-  const lit = blinking(b, now)
-  const cells = new Uint16Array(BOTTLE_W / CELL)
+  const capLit = blinking(b, now)
+  const cells = new Uint16Array(CELLS_X)
+  const glass = new Uint8Array(CELLS_X)
   let cellsRow = -1
   for (let r = 0; r < rows; r++) {
     const y = y0 + r
@@ -438,26 +564,16 @@ export function renderBottle(b: Bottle, now: number, y0: number, rows: number, o
       const cy = div(y, CELL)
       if (cy !== cellsRow) {
         cellsRow = cy
-        for (let cx = 0; cx < BOTTLE_W / CELL; cx++) cells[cx] = cell(cx * 2 * CELL + CELL - BOTTLE_W, cy * 2 * CELL + CELL - BOTTLE_H, s, c, lit)
+        for (let cx = 0; cx < CELLS_X; cx++) {
+          const [colour, isGlass] = cell(b, cx, cy, s, c, capLit, v.lit)
+          cells[cx] = colour
+          glass[cx] = isGlass ? 1 : 0
+        }
       }
       for (let x = 0; x < BOTTLE_W; x++) line[x] = cells[div(x, CELL)]!
+      for (const it of v.names) drawText(it, y, line, glass)
     } else line.fill(v.bg)
-    for (const it of v.items) {
-      if (y < it.y || y >= it.y + 7 * it.scale) continue
-      const gy = div(y - it.y, it.scale)
-      it.text.forEach((ch, k) => {
-        const dots = glyph(ch)
-        if (!dots) return
-        const x0 = it.x + k * 6 * it.scale
-        for (let col = 0; col < 5; col++) {
-          if (!(dots[gy]! & (0x10 >> col))) continue
-          for (let p = 0; p < it.scale; p++) {
-            const x = x0 + col * it.scale + p
-            if (x >= 0 && x < BOTTLE_W) line[x] = it.colour
-          }
-        }
-      })
-    }
+    for (const it of v.items) drawText(it, y, line, null)
   }
 }
 

@@ -29,7 +29,7 @@ const COPY: Record<PageId, { tagline: string; subtitle: string }> = {
   },
   bottle: {
     tagline: 'Spin the Bottle, with truth or dare.',
-    subtitle: 'Lay the screen on the table and give it a twist, or spin it from here. Whoever it points to picks truth or dare. Pick family-friendly or 18+ lists.',
+    subtitle: 'Lay the screen on the table and give it a twist, or spin it from here. Cut the table into a slice for each player, and whoever it points to picks truth or dare. Family-friendly or 18+ lists.',
   },
   proximity: {
     tagline: 'See how near other linked Kybernetics are.',

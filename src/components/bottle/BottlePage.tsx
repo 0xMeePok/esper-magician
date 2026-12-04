@@ -2,13 +2,17 @@ import { useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent }
 import { BUILT_IN_PROMPTS, type PromptKind } from '../../bottle/decks.ts'
 import {
   BOTTLE_H,
+  BOTTLE_MAX_NAME,
   BOTTLE_MAX_PROMPTS,
+  BOTTLE_MAX_SLICES,
+  BOTTLE_MIN_SLICES,
   BOTTLE_NO_READING,
   BOTTLE_W,
   bottleChoose,
   bottleImage,
   bottleKey,
   bottlePhase,
+  bottleSlice,
   bottleSpin,
   bottleTick,
   newBottle,
@@ -35,9 +39,16 @@ const TICK_MS = 33
 // What the screen says it dealt (bottle_screen.c), or that it isn't showing the game.
 const DEALT = /bottle: (truth|dare): (.+)$/
 
-type Saved = { off: string[]; truths: string; dares: string }
+type Saved = { off: string[]; truths: string; dares: string; slices: number; names: string[] }
 // Family-friendly to start with; the 18+ lists are a tick away.
-const FIRST: Saved = { off: BUILT_IN_PROMPTS.filter((deck) => deck.rating === 'adult').map((deck) => deck.id), truths: '', dares: '' }
+const FIRST: Saved = {
+  off: BUILT_IN_PROMPTS.filter((deck) => deck.rating === 'adult').map((deck) => deck.id),
+  truths: '',
+  dares: '',
+  slices: 0,
+  names: [],
+}
+const SLICE_CHOICES = [0, ...Array.from({ length: BOTTLE_MAX_SLICES - BOTTLE_MIN_SLICES + 1 }, (_, k) => k + BOTTLE_MIN_SLICES)]
 
 function load(): Saved {
   try {
@@ -47,6 +58,8 @@ function load(): Saved {
       off: Array.isArray(raw.off) ? raw.off.map(String) : FIRST.off,
       truths: typeof raw.truths === 'string' ? raw.truths : '',
       dares: typeof raw.dares === 'string' ? raw.dares : '',
+      slices: SLICE_CHOICES.includes(Number(raw.slices)) ? Number(raw.slices) : 0,
+      names: Array.isArray(raw.names) ? raw.names.slice(0, BOTTLE_MAX_SLICES).map(String) : [],
     }
   } catch {
     return FIRST
@@ -72,11 +85,15 @@ function listOf(kind: PromptKind, saved: Saved): string[] {
 
 const PICKING: readonly BottlePhase[] = ['point', 'choose', 'truth', 'dare']
 
+/** Who slice `k` is, as typed (or its number, as the screen shows it). */
+const who = (saved: Saved, k: number) => saved.names[k]?.trim() || `Player ${k + 1}`
+
 /** The Bottle page: Spin the Bottle playing as the screen plays it, its truths and dares, and sending it. */
 export default function BottlePage() {
   const [saved, setSaved] = useState(load)
   const [phase, setPhase] = useState<BottlePhase>('ready')
   const [shown, setShown] = useState<{ kind: PromptKind; text: string } | null>(null)
+  const [slice, setSlice] = useState(-1)
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const game = useRef<Bottle | null>(null)
   const clock = useRef(0)
@@ -90,7 +107,8 @@ export default function BottlePage() {
     }),
     [saved],
   )
-  const deck = useMemo(() => parseBottle(packBottle(truths, dares)), [truths, dares])
+  const { slices, names } = saved
+  const deck = useMemo(() => parseBottle(packBottle(truths, dares, slices, names)), [truths, dares, slices, names])
 
   function change(next: Saved) {
     setSaved(next)
@@ -102,7 +120,7 @@ export default function BottlePage() {
     budget: mediaBudget(SCREEN_ID),
     source: async (): Promise<FlashSource> => ({
       kind: 'ready',
-      blob: new Blob([packBottle(truths, dares).slice().buffer], { type: BOTTLE_TYPE }),
+      blob: new Blob([packBottle(truths, dares, slices, names).slice().buffer], { type: BOTTLE_TYPE }),
       type: BOTTLE_TYPE,
     }),
     identity: () => ({ item: 'bottle', version: '1' }),
@@ -154,6 +172,7 @@ export default function BottlePage() {
       if (showing !== was) {
         was = showing
         setPhase(at)
+        setSlice(at === 'spin' ? -1 : bottleSlice(b, now))
         const list = at === 'truth' ? truths : at === 'dare' ? dares : null
         setShown(list ? { kind: at as PromptKind, text: list[b.prompt] ?? '' } : null)
       }
@@ -190,6 +209,7 @@ export default function BottlePage() {
   }
 
   const canPick = PICKING.includes(phase)
+  const turn = slice >= 0 && slice < slices ? who(saved, slice) : null
   // The newest truth or dare the screen itself dealt, when it's connected.
   let fromScreen: { kind: PromptKind; text: string } | null = null
   for (let i = flash.log.length - 1; i >= 0 && !fromScreen; i--) {
@@ -231,14 +251,15 @@ export default function BottlePage() {
             <p className="bottle-preview__prompt" aria-live="polite" data-kind={shown?.kind ?? ''}>
               {shown ? (
                 <>
-                  <strong>{shown.kind === 'truth' ? 'Truth' : 'Dare'}:</strong> {shown.text}
+                  {turn ? `${turn}: ` : ''}
+                  <strong>{shown.kind === 'truth' ? 'Truth' : 'Dare'}</strong> {shown.text}
                 </>
               ) : phase === 'choose' ? (
-                'Truth or dare?'
+                `${turn ? `${turn}: t` : 'T'}ruth or dare?`
               ) : phase === 'spin' ? (
                 'Round and round…'
               ) : phase === 'point' ? (
-                'It’s pointing at someone!'
+                turn ? `It’s ${turn}’s turn!` : 'It’s pointing at someone!'
               ) : (
                 'Spin it to start.'
               )}
@@ -246,7 +267,7 @@ export default function BottlePage() {
             <p className="helper bottle-preview__hint">
               {connected
                 ? 'Your screen is connected: Spin, Truth and Dare work it too.'
-                : 'Try it here: Space spins, the left and right arrow keys pick truth or dare. Connect your screen over USB and these buttons work it too.'}
+                : 'Try it here: Space spins, then the left arrow key picks truth and the right, dare. Connect your screen over USB and these buttons work it too.'}
             </p>
             {connected && fromScreen ? (
               <p className="bottle-preview__screen" aria-live="polite">
@@ -299,6 +320,55 @@ export default function BottlePage() {
         </div>
 
         <div className="controls bottle-page__controls">
+          <section className="panel bottle-players" aria-labelledby="bottle-players-heading">
+            <h2 id="bottle-players-heading">Players</h2>
+            <p className="helper">Cut the table into a slice for each player, so it’s clear whose turn it is: the slice it stops on lights up and their name shows.</p>
+            <label className="field__label" htmlFor="bottle-slices">
+              Slices
+            </label>
+            <select
+              id="bottle-slices"
+              className="bottle-players__count"
+              value={slices}
+              onChange={(event) => change({ ...saved, slices: Number(event.target.value) })}
+            >
+              {SLICE_CHOICES.map((n) => (
+                <option key={n} value={n}>
+                  {n ? `${n} slices` : 'None: a plain table'}
+                </option>
+              ))}
+            </select>
+            {slices ? (
+              <>
+                <ol className="bottle-players__names">
+                  {Array.from({ length: slices }, (_, k) => (
+                    <li key={k}>
+                      <label className="bottle-players__name">
+                        <span className="bottle-players__number">{k + 1}</span>
+                        <input
+                          type="text"
+                          value={names[k] ?? ''}
+                          maxLength={24}
+                          placeholder={`Player ${k + 1}`}
+                          aria-label={`Slice ${k + 1}: name`}
+                          onChange={(event) => {
+                            const next = Array.from({ length: Math.max(names.length, k + 1) }, (_, i) => names[i] ?? '')
+                            next[k] = event.target.value
+                            change({ ...saved, names: next })
+                          }}
+                        />
+                      </label>
+                    </li>
+                  ))}
+                </ol>
+                <p className="helper">
+                  Clockwise from the top, as on the screen. Up to {BOTTLE_MAX_NAME} letters show (the first few on the table, all of it when it’s
+                  their turn); a slice with no name shows its number.
+                </p>
+              </>
+            ) : null}
+          </section>
+
           <section className="panel bottle-lists" aria-labelledby="bottle-lists-heading">
             <h2 id="bottle-lists-heading">Truths and dares</h2>
             <p className="helper">Tick the lists to send. The screen deals from every ticked truth, or every ticked dare, without repeats.</p>
@@ -367,11 +437,17 @@ export default function BottlePage() {
             <ol className="bottle-how__steps">
               <li>Lay the screen flat in the middle of the table, everyone sitting round it.</li>
               <li>Give it a quick twist on the table to spin the bottle, or press Spin here.</li>
-              <li>When it stops, its cap points at whoever’s turn it is.</li>
-              <li>They tip the screen left for a truth or right for a dare (or press Truth or Dare here).</li>
+              <li>When it stops, its cap points at whoever’s turn it is (and with slices, their slice lights up and their name shows).</li>
+              <li>
+                They lift the screen and tilt it towards themselves for a truth, or away from themselves (its top edge down) for a dare. Or
+                press Truth or Dare here.
+              </li>
               <li>Twist it again for the next turn.</li>
             </ol>
-            <p className="helper">The twist and tips need the gyro board wired as on the Shots page; without it, spin and pick from this page over USB.</p>
+            <p className="helper">
+              Just want to read it? Leave it flat: once it asks, lifting it towards you counts as a truth. The twist and the tilts need the gyro
+              board wired as on the Shots page; without it, spin and pick from this page over USB.
+            </p>
           </section>
         </div>
       </main>
