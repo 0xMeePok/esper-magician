@@ -66,7 +66,7 @@ afterEach(() => {
     act(() => root?.unmount())
     root = null
   }
-  window.history.replaceState(null, '', '/')
+  window.history.replaceState(null, '', '/pictures')
   setFlashDriver()
   vi.unstubAllEnvs()
 })
@@ -124,7 +124,8 @@ const level = () => document.querySelector('.shots-levels__item[aria-current="st
 describe('Shots page', () => {
   it('is in the navbar', async () => {
     await mount()
-    const link = [...document.querySelectorAll<HTMLAnchorElement>('.site-nav a')].find((item) => item.textContent === 'Shots')
+    const link = [...document.querySelectorAll<HTMLAnchorElement>('.subtabs a')].find((item) => item.textContent === 'shots')
+    expect(document.querySelector('.dock [aria-current="page"]')?.textContent).toBe('play')
     expect(link?.getAttribute('href')).toBe('/shots')
     expect(link?.getAttribute('aria-current')).toBe('page')
   })

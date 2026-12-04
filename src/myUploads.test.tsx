@@ -126,6 +126,7 @@ describe('My uploads section', () => {
   }
 
   it('shows three skeletons and does not flash the empty promise', () => {
+    window.history.replaceState(null, '', '/pictures')
     const html = renderToStaticMarkup(<App />)
     expect(html.match(/upload-skeleton/g)).toHaveLength(3)
     expect(html).not.toContain('No uploads yet.')

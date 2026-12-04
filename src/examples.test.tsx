@@ -101,7 +101,7 @@ describe('examples and uploads', () => {
   it('renders the example rows, none picked, on the Screens page and not with the uploads', () => {
     const html = renderToStaticMarkup(<PicturesPage page="screens" />)
     expect(html).toContain('>Screens</h2>')
-    expect(html).toContain('aria-current="page">Screens</a>')
+    expect(html).toContain('aria-current="page">screens</a>')
     expect(html).toContain(SCREENS_EMPTY_HELPER)
     expect(html).toContain(FLASH_COPY.nothingScreen)
     // Uploading, cropping and compressing are on the Pictures page.
@@ -136,7 +136,7 @@ describe('examples and uploads', () => {
     expect(pageCss).toContain('.example-thumb')
     expect(pageCss).toContain('width: 64px')
     expect(pageCss).toContain('height: 48px')
-    expect(pageCss).toContain('border-radius: 4px')
+    expect(pageCss).toContain('border-radius: 0')
     expect(pageCss).toContain('object-fit: cover')
     expect(pageCss).toContain('-webkit-line-clamp: 2')
     expect(pageCss).toContain('outline: 2px solid #0f766e')

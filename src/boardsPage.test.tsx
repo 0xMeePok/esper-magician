@@ -77,7 +77,7 @@ afterEach(() => {
     act(() => root?.unmount())
     root = null
   }
-  window.history.replaceState(null, '', '/')
+  window.history.replaceState(null, '', '/pictures')
   setFlashDriver()
   vi.unstubAllGlobals()
 })
@@ -120,7 +120,8 @@ function row(name: string): HTMLElement {
 describe('Boards page', () => {
   it('is in the navbar', async () => {
     await mount('/boards')
-    const link = [...document.querySelectorAll<HTMLAnchorElement>('.site-nav a')].find((item) => item.textContent === 'Boards')
+    const link = [...document.querySelectorAll<HTMLAnchorElement>('.subtabs a')].find((item) => item.textContent === 'boards')
+    expect(document.querySelector('.dock [aria-current="page"]')?.textContent).toBe('link')
     expect(link?.getAttribute('href')).toBe('/boards')
     expect(link?.getAttribute('aria-current')).toBe('page')
   })

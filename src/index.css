@@ -1,25 +1,44 @@
 :root {
-  --color-page: #f4f3ef;
-  --color-surface: #ffffff;
-  --color-ink: #111111;
-  --color-secondary: #4a4a4a;
-  --color-line: #d9d6cf;
-  --color-accent: #0f766e;
-  --color-on-accent: #ffffff;
+  /* The ashleychung.xyz palette. */
+  --paper: #e6e4dc;
+  --paper-raised: #f1efe8;
+  --ink: #111111;
+  --muted: #57554f;
+  --star: #8c2e28;
+  --acid: #d9f24b;
+  --sky: #bcd6ea;
+  --blush: #f6cfe0;
+  --lilac: #cfc3ee;
+  --orange: #ff6a2b;
+  --grid-major: rgba(17, 17, 17, 0.09);
+  --grid-minor: rgba(17, 17, 17, 0.055);
+  --line: 1.5px;
+  --shadow: 5px 5px 0 var(--ink);
+  --shadow-small: 3px 3px 0 var(--ink);
+  --color-page: var(--paper);
+  --color-surface: var(--paper-raised);
+  --color-ink: var(--ink);
+  --color-secondary: var(--muted);
+  --color-line: var(--ink);
+  --color-accent: var(--ink);
+  --color-on-accent: var(--paper);
   --color-danger: #9f1239;
-  --color-error-bg: #fff1f2;
+  --color-error-bg: #fbe3e6;
   --color-viewport: #2a2a2a;
   --color-viewport-ink: #eeeeee;
   --color-bezel: #1a1a1a;
-  --color-selected: #e7f3f1;
-  --color-radio: #8a867d;
-  --font-sans: system-ui, sans-serif;
+  --color-selected: var(--acid);
+  --color-on-selected: #111111;
+  --color-radio: var(--muted);
+  --font-sans: 'DM Sans', system-ui, sans-serif;
+  --font-mono: 'DM Mono', ui-monospace, monospace;
+  --font-serif: 'Instrument Serif', Georgia, serif;
   --space-2: 8px;
   --space-page: 24px;
   --space-page-narrow: 16px;
   --space-column: 96px;
-  --radius-control: 8px;
-  --radius-bezel: 12px;
+  --radius-control: 0;
+  --radius-bezel: 0;
   --sidebar-width: 360px;
   --picker-width: 400px;
   --screen-width: 320px;
@@ -28,12 +47,29 @@
   --bezel-frame: 16px;
   --bezel-slot-height: calc(var(--tall-screen-height) + (var(--bezel-frame) * 2));
   --page-inline-desktop: 64px;
+  --dock-room: 112px;
   color: var(--color-ink);
   background: var(--color-page);
   font-family: var(--font-sans);
   font-size: 16px;
   line-height: 24px;
   font-weight: 400;
+}
+
+:root[data-theme='dark'] {
+  --paper: #151514;
+  --paper-raised: #1f1f1d;
+  --ink: #e6e4dc;
+  --muted: #a8a59c;
+  --star: #e0806f;
+  --grid-major: rgba(230, 228, 220, 0.08);
+  --grid-minor: rgba(230, 228, 220, 0.045);
+  --color-error-bg: #3a1d22;
+  --color-danger: #ff8fa3;
+  --color-bezel: #000000;
+  --color-selected: rgba(217, 242, 75, 0.22);
+  --color-on-selected: var(--ink);
+  color-scheme: dark;
 }
 
 *,
@@ -43,7 +79,14 @@
 }
 
 html {
-  background: var(--color-page);
+  background-color: var(--color-page);
+  /* Graph paper: a line every 120px, a fainter one every 24px. */
+  background-image:
+    linear-gradient(var(--grid-major) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-major) 1px, transparent 1px),
+    linear-gradient(var(--grid-minor) 1px, transparent 1px),
+    linear-gradient(90deg, var(--grid-minor) 1px, transparent 1px);
+  background-size: 120px 120px, 120px 120px, 24px 24px, 24px 24px;
 }
 
 @media (max-width: 1023px) {
@@ -83,8 +126,9 @@ input {
   width: max(100%, min-content);
   display: flex;
   flex-direction: column;
-  background: var(--color-page);
+  background: transparent;
   color: var(--color-ink);
+  padding-bottom: var(--dock-room);
 }
 
 .site-header,
@@ -93,69 +137,221 @@ input {
 }
 
 .site-header {
-  background: transparent;
   padding-inline: var(--space-page-narrow);
 }
 
-.site-header-inner {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding-block: var(--space-page-narrow);
-}
-
-.site-header h1 {
-  font-size: 28px;
-  line-height: 36px;
-  font-weight: 500;
-}
-
-.site-header-top {
+/* The bar along the top: the name on the left, links on the right. */
+.site-bar {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 12px 24px;
+  padding-block: 24px;
 }
 
-.site-nav {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  background: var(--color-surface);
-  border: 1px solid var(--color-line);
-  border-radius: 999px;
+.brand,
+.site-bar__links a {
+  color: var(--ink);
+  text-decoration: none;
+  font-family: var(--font-mono);
+  text-transform: uppercase;
 }
 
-.site-nav__link {
-  padding: 6px 18px;
-  border-radius: 999px;
-  color: var(--color-ink);
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
   font-size: 15px;
-  line-height: 22px;
   font-weight: 500;
+  letter-spacing: 3.3px;
+}
+
+.brand svg {
+  color: var(--star);
+}
+
+.site-bar__links {
+  display: flex;
+  gap: 24px;
+  font-size: 13px;
+  letter-spacing: 1.6px;
+}
+
+.brand:hover,
+.site-bar__links a:hover {
+  color: var(--star);
+}
+
+/* Each page's title: big italic serif over a rule, its section's tabs beneath. */
+.page-title {
+  display: flex;
+  flex-direction: column;
+}
+
+.page-title__row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding-block: 8px 12px;
+  border-bottom: var(--line) solid var(--ink);
+}
+
+.page-title h1 {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 400;
+  font-size: clamp(44px, 7vw, 64px);
+  line-height: 1;
+}
+
+.page-title__meta,
+.home-kicker,
+.home-section__meta,
+.home-caption {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.page-title__sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 12px 24px;
+  padding-block: 16px 8px;
+}
+
+.page-title__copy {
+  flex: 1 1 320px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.subtabs {
+  display: flex;
+  border: var(--line) solid var(--ink);
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 18px;
+}
+
+.subtabs__link {
+  padding: 8px 16px;
+  color: var(--ink);
   text-decoration: none;
 }
 
-/* Five pages don't fit a phone's width in one row: wrap, a little tighter. */
-@media (max-width: 560px) {
-  .site-nav {
-    flex-wrap: wrap;
-    border-radius: 20px;
-  }
-
-  .site-nav__link {
-    padding: 6px 12px;
-  }
+.subtabs__link + .subtabs__link {
+  border-left: var(--line) solid var(--ink);
 }
 
-.site-nav__link:hover {
-  background: var(--color-selected);
+.subtabs__link:hover,
+.dock__item:hover {
+  background: var(--acid);
+  color: #111111;
 }
 
-.site-nav__link[aria-current='page'] {
-  background: var(--color-accent);
-  color: var(--color-on-accent);
+.subtabs__link[aria-current='page'],
+.subtabs__link[aria-current='page']:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+/* The dock: four sections along the bottom, as on ashleychung.xyz. */
+.dock {
+  position: fixed;
+  left: 50%;
+  bottom: 20px;
+  z-index: 20;
+  transform: translateX(-50%);
+  display: flex;
+  border: var(--line) solid var(--ink);
+  background: var(--paper);
+  box-shadow: var(--shadow);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.dock__item {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  min-width: 64px;
+  padding: 10px 14px 9px;
+  color: var(--ink);
+  text-decoration: none;
+}
+
+.dock__item + .dock__item {
+  border-left: var(--line) solid var(--ink);
+}
+
+.dock__label {
+  padding: 2px 6px 1px;
+}
+
+.dock__item[aria-current='page'] .dock__label {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.dock__item:hover .dock__label {
+  color: #111111;
+}
+
+.dock__item[aria-current='page']:hover .dock__label {
+  color: var(--paper);
+}
+
+.theme-toggle {
+  position: fixed;
+  right: 20px;
+  bottom: 20px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border: var(--line) solid var(--ink);
+  background: var(--paper);
+  box-shadow: var(--shadow-small);
+  color: var(--ink);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+  cursor: pointer;
+}
+
+.theme-toggle__box {
+  width: 9px;
+  height: 9px;
+  border: var(--line) solid var(--ink);
+}
+
+.theme-toggle[aria-pressed='true'] .theme-toggle__box {
+  background: var(--ink);
+}
+
+.theme-toggle:hover {
+  background: var(--acid);
+  color: #111111;
+}
+
+/* A phone: the switch sits above the dock, out of its way. */
+@media (max-width: 640px) {
+  .theme-toggle {
+    bottom: 108px;
+  }
 }
 
 .tagline {
@@ -180,7 +376,7 @@ input {
 }
 
 .site-footer p {
-  border-top: 1px solid var(--color-line);
+  border-top: var(--line) solid var(--color-line);
   padding-block: var(--space-page-narrow);
 }
 
@@ -211,7 +407,7 @@ input {
 
 .panel {
   background: var(--color-surface);
-  border: 1px solid var(--color-line);
+  border: var(--line) solid var(--color-line);
   border-radius: var(--radius-control);
   padding: 16px;
 }
@@ -248,7 +444,7 @@ input {
   width: 100%;
   padding: 12px;
   background: var(--color-surface);
-  border: 1px solid var(--color-line);
+  border: var(--line) solid var(--color-line);
   border-radius: var(--radius-control);
   text-align: left;
   cursor: pointer;
@@ -323,7 +519,7 @@ input {
 .callout-fields textarea {
   width: 100%;
   padding: 8px 10px;
-  border: 1px solid var(--color-line);
+  border: var(--line) solid var(--color-line);
   border-radius: var(--radius-control);
   background: var(--color-surface);
   color: var(--color-ink);
@@ -345,7 +541,7 @@ input {
   left: -1px;
   width: 3px;
   background: var(--color-accent);
-  border-radius: var(--radius-control) 0 0 var(--radius-control);
+  border-radius: 0;
 }
 
 .example-row:focus-visible {
@@ -359,7 +555,7 @@ input {
   flex: 0 0 auto;
   object-fit: cover;
   object-position: center;
-  border-radius: 4px;
+  border-radius: 0;
 }
 
 .example-copy {
@@ -397,7 +593,7 @@ input {
 .example-status--selected {
   justify-self: start;
   padding: 0 6px;
-  border-radius: 4px;
+  border-radius: 0;
   background: #f5c542;
   color: #3d2e00;
   font-weight: 600;
@@ -534,11 +730,6 @@ input {
     padding-inline: var(--page-inline-desktop);
   }
 
-  .site-header-inner {
-    padding-block: var(--space-page);
-    border-bottom: 1px solid var(--color-line);
-  }
-
   .site-footer p,
   .page-main {
     padding-block: var(--space-page);
@@ -579,13 +770,13 @@ input {
 .upload-empty {
   box-sizing: border-box;
   width: 100%;
-  border-radius: 8px;
+  border-radius: 0;
 }
 
 .upload-banner {
   margin: 0;
   padding: 8px 12px;
-  border: 1px solid var(--color-line);
+  border: var(--line) solid var(--color-line);
   background: var(--color-surface);
   color: var(--color-secondary);
   font-size: 14px;
@@ -607,7 +798,7 @@ input {
   align-items: flex-start;
   gap: 8px;
   padding: 16px;
-  border: 1px dashed var(--color-line);
+  border: var(--line) dashed var(--color-line);
 }
 
 .upload-empty-title {
@@ -636,7 +827,7 @@ input {
 .upload-skeleton {
   width: 104px;
   height: 78px;
-  border-radius: 8px;
+  border-radius: 0;
   background: #e9e7e1;
 }
 
@@ -653,7 +844,7 @@ input {
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 8px;
+  border-radius: 0;
   background: transparent;
   color: inherit;
   font: inherit;
@@ -667,7 +858,7 @@ input {
   width: 104px;
   height: 78px;
   overflow: hidden;
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--color-viewport);
 }
 
@@ -689,7 +880,7 @@ input {
   top: 4px;
   left: 4px;
   padding: 3px 6px;
-  border-radius: 4px;
+  border-radius: 0;
   background: rgb(17 17 17 / 80%);
   color: #fff;
   font-size: 12px;
@@ -795,7 +986,7 @@ input {
 .upload-dialog {
   width: min(100%, 320px);
   padding: 16px;
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--color-surface);
   box-shadow: 0 8px 24px rgb(17 17 17 / 20%);
 }
@@ -900,7 +1091,7 @@ input {
   margin-top: var(--space-4);
   padding: 16px;
   background: var(--color-surface);
-  border: 1px solid var(--color-line);
+  border: var(--line) solid var(--color-line);
   border-radius: var(--radius-control);
 }
 
@@ -929,7 +1120,7 @@ input {
 .compression__progress {
   height: 6px;
   overflow: hidden;
-  border-radius: 999px;
+  border-radius: 0;
   background: #e9e7e1;
 }
 
@@ -949,7 +1140,7 @@ input {
 .compression__message {
   margin: 12px 0 0;
   padding: 8px 12px;
-  border-radius: 8px;
+  border-radius: 0;
   background: var(--color-error-bg);
   color: var(--color-danger);
   font-size: 14px;
@@ -971,7 +1162,7 @@ input {
   gap: 10px;
   min-height: 44px;
   padding: 8px 12px;
-  border: 1px solid var(--color-line);
+  border: var(--line) solid var(--color-line);
   border-radius: var(--radius-control);
   cursor: pointer;
 }

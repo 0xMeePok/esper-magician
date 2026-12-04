@@ -157,7 +157,7 @@ afterEach(() => {
   setFlashDriver()
   vi.unstubAllGlobals()
   vi.unstubAllEnvs()
-  window.history.replaceState(null, '', '/')
+  window.history.replaceState(null, '', '/pictures')
 })
 
 async function settle(ms = 40) {
@@ -167,7 +167,7 @@ async function settle(ms = 40) {
 }
 
 /** Mounts the site on a page: Pictures by default, or the Screens page for the examples. */
-async function mount(path: '/' | '/screens' = '/') {
+async function mount(path: '/pictures' | '/screens' = '/pictures') {
   window.history.replaceState(null, '', path)
   const container = document.createElement('div')
   document.body.append(container)

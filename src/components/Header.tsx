@@ -1,7 +1,12 @@
 import type { MouseEvent } from 'react'
-import { navigate, PAGES, type PageId } from '../route.ts'
+import { labelOf, navigate, pathFor, sectionOf, SECTIONS, type PageId } from '../route.ts'
+import ThemeToggle from './ThemeToggle.tsx'
 
 const COPY: Record<PageId, { tagline: string; subtitle: string }> = {
+  home: {
+    tagline: 'Make this keychain an accessory that benefits, aids and adds fun to you.',
+    subtitle: 'Pictures, a clock, signs, games and more on a 1.9-inch screen.',
+  },
   pictures: {
     tagline: 'See how your own pictures and GIFs will look on your screen.',
     subtitle: 'Upload one, crop it to fit your 1.9-inch color screen, then put it on with one click.',
@@ -32,36 +37,108 @@ const COPY: Record<PageId, { tagline: string; subtitle: string }> = {
   },
 }
 
-export default function Header({ page }: { page: PageId }) {
-  function go(event: MouseEvent<HTMLAnchorElement>, id: PageId) {
-    // Ordinary clicks stay on this page; new-tab clicks work as links.
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
-    event.preventDefault()
-    navigate(id)
-  }
+const GITHUB = 'https://github.com/0xMeePok/esper-magician'
 
+/** Ordinary clicks stay on this page; new-tab clicks work as links. */
+function go(event: MouseEvent<HTMLAnchorElement>, id: PageId) {
+  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+  event.preventDefault()
+  navigate(id)
+}
+
+/** The dock's pixel icons, 16 by 16 like the ones on ashleychung.xyz. */
+const ICONS: Record<(typeof SECTIONS)[number]['id'], string> = {
+  index: 'M7 1h2v1h-2zM6 2h4v1h-4zM5 3h2v1h-2zM9 3h2v1h-2zM4 4h2v1h-2zM10 4h2v1h-2zM3 5h2v1h-2zM11 5h2v1h-2zM2 6h12v1h-12zM3 7h1v6h-1zM12 7h1v6h-1zM6 9h4v1h-4zM6 10h1v3h-1zM9 10h1v3h-1zM3 13h10v1h-10z',
+  show: 'M2 2h12v1h-12zM2 3h1v8h-1zM13 3h1v8h-1zM2 11h12v1h-12zM5 5h2v2h-2zM4 9h8v1h-8zM8 7h3v2h-3zM7 12h2v2h-2zM5 14h6v1h-6z',
+  play: 'M3 1h10v1h-10zM3 2h1v4h-1zM12 2h1v4h-1zM4 6h1v4h-1zM11 6h1v4h-1zM4 6h8v2h-8zM5 10h1v4h-1zM10 10h1v4h-1zM5 14h6v1h-6z',
+  link: 'M7 7h2v2h-2zM5 5h1v6h-1zM10 5h1v6h-1zM3 3h1v10h-1zM12 3h1v10h-1zM1 1h1v14h-1zM14 1h1v14h-1z',
+}
+
+/** The bar along the bottom: four sections, each opening its first page. */
+function Dock({ page }: { page: PageId }) {
+  const here = sectionOf(page).id
   return (
-    <header className="site-header">
-      <div className="site-header-inner">
-        <div className="site-header-top">
-          <h1>ESPER-MAGICIAN</h1>
-          <nav className="site-nav" aria-label="Pages">
-            {PAGES.map((item) => (
-              <a
-                key={item.id}
-                href={item.path}
-                className="site-nav__link"
-                aria-current={item.id === page ? 'page' : undefined}
-                onClick={(event) => go(event, item.id)}
-              >
-                {item.label}
-              </a>
-            ))}
+    <nav className="dock" aria-label="Sections">
+      {SECTIONS.map((section) => {
+        const first = section.pages[0]
+        return (
+          <a
+            key={section.id}
+            href={pathFor(first)}
+            className="dock__item"
+            aria-current={section.id === here ? 'page' : undefined}
+            onClick={(event) => go(event, first)}
+          >
+            <svg width="22" height="22" viewBox="0 0 16 16" shapeRendering="crispEdges" aria-hidden="true">
+              <path d={ICONS[section.id]} fill="currentColor" />
+            </svg>
+            <span className="dock__label">{section.label}</span>
+          </a>
+        )
+      })}
+    </nav>
+  )
+}
+
+export function Brand() {
+  return (
+    <a href="/" className="brand" onClick={(event) => go(event, 'home')}>
+      <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+        <path d="M12 1l3.2 7.2 7.8.7-5.9 5.2 1.8 7.7L12 17.8 5.1 21.8l1.8-7.7L1 8.9l7.8-.7z" fill="currentColor" />
+      </svg>
+      Kybernetics
+    </a>
+  )
+}
+
+export default function Header({ page }: { page: PageId }) {
+  const section = sectionOf(page)
+  const label = labelOf(page)
+  return (
+    <>
+      <header className="site-header">
+        <div className="site-bar">
+          <Brand />
+          <nav className="site-bar__links" aria-label="Elsewhere">
+            <a href={GITHUB} target="_blank" rel="noreferrer">
+              GitHub
+            </a>
           </nav>
         </div>
-        <p className="tagline">{COPY[page].tagline}</p>
-        <p className="subtitle">{COPY[page].subtitle}</p>
-      </div>
-    </header>
+        {page === 'home' ? null : (
+          <div className="page-title">
+            <div className="page-title__row">
+              <h1>{label}</h1>
+              <span className="page-title__meta">
+                {section.title} / {label}
+              </span>
+            </div>
+            <div className="page-title__sub">
+              {section.pages.length > 1 ? (
+                <nav className="subtabs" aria-label={section.title}>
+                  {section.pages.map((id) => (
+                    <a
+                      key={id}
+                      href={pathFor(id)}
+                      className="subtabs__link"
+                      aria-current={id === page ? 'page' : undefined}
+                      onClick={(event) => go(event, id)}
+                    >
+                      {labelOf(id).toLowerCase()}
+                    </a>
+                  ))}
+                </nav>
+              ) : null}
+              <div className="page-title__copy">
+                <p className="tagline">{COPY[page].tagline}</p>
+                <p className="subtitle">{COPY[page].subtitle}</p>
+              </div>
+            </div>
+          </div>
+        )}
+      </header>
+      <Dock page={page} />
+      <ThemeToggle />
+    </>
   )
 }

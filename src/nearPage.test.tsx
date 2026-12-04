@@ -127,7 +127,7 @@ afterEach(() => {
     act(() => root?.unmount())
     root = null
   }
-  window.history.replaceState(null, '', '/')
+  window.history.replaceState(null, '', '/pictures')
   setFlashDriver()
   vi.useRealTimers()
 })
@@ -171,7 +171,8 @@ const preview = () => document.querySelector('.near-preview__canvas')?.getAttrib
 describe('Proximity page', () => {
   it('is in the navbar, and shows an example screen before a board is connected', async () => {
     await mount()
-    const link = [...document.querySelectorAll<HTMLAnchorElement>('.site-nav a')].find((item) => item.textContent === 'Proximity')
+    const link = [...document.querySelectorAll<HTMLAnchorElement>('.subtabs a')].find((item) => item.textContent === 'proximity')
+    expect(document.querySelector('.dock [aria-current="page"]')?.textContent).toBe('link')
     expect(link?.getAttribute('aria-current')).toBe('page')
     expect(preview()).toContain('Bar left, right here')
     expect(document.body.textContent).toContain('An example: connect a board to see its own.')
