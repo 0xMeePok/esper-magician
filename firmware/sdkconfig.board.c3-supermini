@@ -1,0 +1,8 @@
+# Overlay for tools/build_web.sh: the ESP32-C3 Super Mini (BLK on GPIO 5, gyro board on GPIO 0 and 1).
+CONFIG_IDF_TARGET="esp32c3"
+CONFIG_ESPER_BOARD_C3_SUPERMINI=y
+# The C3 tops out at 160 MHz.
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_160=y
+# No USB serial chip on this board: the C3's own USB carries the logs and the
+# website's commands.
+CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG=y

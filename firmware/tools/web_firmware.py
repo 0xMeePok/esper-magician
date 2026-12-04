@@ -39,13 +39,18 @@ def firmware_version() -> str:
     return match.group(1)
 
 
+# esptool's chip name -> the name ESP Web Tools and esptool-js use.
+CHIP_FAMILIES = {"esp32": "ESP32", "esp32c3": "ESP32-C3"}
+
+
 def main():
     if len(sys.argv) != 4:
         sys.exit(__doc__)
     build, out, board = Path(sys.argv[1]), Path(sys.argv[2]), sys.argv[3]
     args = json.loads((build / "flasher_args.json").read_text())
-    if args["extra_esptool_args"]["chip"] != "esp32":
-        sys.exit("Expected an ESP32 build")
+    chip = args["extra_esptool_args"]["chip"]
+    if chip not in CHIP_FAMILIES:
+        sys.exit(f"Expected an ESP32 or ESP32-C3 build, not {chip}")
 
     sdkconfig = (build / "sdkconfig").read_text() if (build / "sdkconfig").exists() else ""
     flag = "CONFIG_ESPER_BOARD_" + board.upper().replace("-", "_") + "=y"
@@ -77,7 +82,7 @@ def main():
         "board": board,
         "mediaOffset": media_offset(partitions),
         "new_install_prompt_erase": False,
-        "builds": [{"chipFamily": "ESP32", "parts": parts}],
+        "builds": [{"chipFamily": CHIP_FAMILIES[chip], "parts": parts}],
     }
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     total = sum(part["size"] for part in parts)

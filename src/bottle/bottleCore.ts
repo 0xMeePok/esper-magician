@@ -18,6 +18,9 @@ export const BOTTLE_NO_READING = 100000
 export const BOTTLE_TURN = 4096
 const FRICTION = 2600
 export const BOTTLE_TWIST_DPS = 150
+export const BOTTLE_HARD_DPS = 480
+export const BOTTLE_WIND_MS = 100
+const MOST_TURNS = 8
 const STILL_DPS = 60
 export const BOTTLE_TILT_DEG = 30
 const LEVEL_DEG = 15
@@ -169,6 +172,9 @@ export type Bottle = {
   heldSince: number
   level: boolean
   still: boolean
+  wind: number
+  windSince: number
+  windDir: number
   gyro: boolean
   rng: number
   wedge: Uint8Array
@@ -206,6 +212,9 @@ export function newBottle(deck: BottleDeck, seed: number): Bottle {
     heldSince: 0,
     level: false,
     still: true,
+    wind: 0,
+    windSince: 0,
+    windDir: 1,
     gyro: false,
     rng: seed >>> 0 || 0x9e3779b9,
     wedge: new Uint8Array(CELLS_X * CELLS_Y).fill(255),
@@ -283,18 +292,36 @@ function ask(b: Bottle, now: number) {
   }
 }
 
-/** Spins it (unless it's spinning): `power` 0..100, `dir` 1 clockwise, -1 the other way, 0 either. */
+function isqrt(n: number): number {
+  let r = 0
+  for (let bit = 1 << 30; bit; bit >>= 2) {
+    if (n >= r + bit) {
+      n -= r + bit
+      r = (r >> 1) + bit
+    } else r >>= 1
+  }
+  return r
+}
+
+/**
+ * Spins it (unless it's spinning): `power` 0..100, `dir` 1 clockwise, -1 the other way, 0 either. Power 0 turns it a
+ * 20th of the way round, 100 about MOST_TURNS times, and up to a quarter more by chance.
+ */
 export function bottleSpin(b: Bottle, now: number, power = 50, dir = 0) {
   if (b.phase === SPIN) return
   power = power < 0 ? 0 : power > 100 ? 100 : power
   b.from = b.angle
-  b.speed = 5000 + power * 50 + rnd(b, 4000)
+  const least = div(BOTTLE_TURN + 19, 20)
+  let far = least + div(power * (MOST_TURNS * BOTTLE_TURN - least), 100)
+  far += rnd(b, div(far, 4) + 1)
+  b.speed = isqrt(2 * FRICTION * far) + 1
   b.dir = dir > 0 ? 1 : dir < 0 ? -1 : rnd(b, 2) ? 1 : -1
   b.phase = SPIN
   b.since = now
   b.spins++
   b.still = false
   b.held = 0
+  b.wind = 0
 }
 
 /** Truth (false) or dare (true): when it asks, or another of either once one is showing. */
@@ -339,8 +366,17 @@ export function bottleTick(b: Bottle, now: number, spinDps: number, tilt = 0) {
       break
     }
   }
-  if (reading && b.phase !== SPIN && b.still && rate >= BOTTLE_TWIST_DPS) {
-    bottleSpin(b, now, div(rate - BOTTLE_TWIST_DPS, 4), spinDps > 0 ? -1 : 1)
+  // The harder the twist the further: felt for BOTTLE_WIND_MS (or until it slows) for its fastest.
+  if (b.phase === SPIN) b.wind = 0
+  else if (reading && b.wind) {
+    if (rate > b.wind) b.wind = rate
+    if (rate < BOTTLE_TWIST_DPS || now - b.windSince >= BOTTLE_WIND_MS) {
+      bottleSpin(b, now, div((b.wind - BOTTLE_TWIST_DPS) * 100, BOTTLE_HARD_DPS - BOTTLE_TWIST_DPS), b.windDir)
+    }
+  } else if (reading && b.still && rate >= BOTTLE_TWIST_DPS) {
+    b.wind = rate
+    b.windSince = now
+    b.windDir = spinDps > 0 ? -1 : 1
   }
 }
 

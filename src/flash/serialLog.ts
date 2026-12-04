@@ -100,7 +100,7 @@ export function checkBoardLog(log: LogLine[], expected: Expected | null): Check[
   )
 
   // Players before 1.14.0 add the button's GPIO to this line.
-  const board = last(lines, /board (devkit-\d+): .*BLK GPIO (\d+)/)
+  const board = last(lines, /board ([a-z0-9]+-[a-z0-9]+): .*BLK GPIO (\d+)/)
   if (!board) checks.push({ id: 'board', label: 'Built for your board', status: 'waiting' })
   else {
     const detail = `${board[1]}: backlight on GPIO ${board[2]}`

@@ -3,7 +3,11 @@
 #include <stdlib.h>
 #include <string.h>
 #include "board.h"
+#if CONFIG_IDF_TARGET_ESP32C3
+#include "esp32c3/rom/tjpgd.h"
+#else
 #include "esp32/rom/tjpgd.h"
+#endif
 #include "clock.h"
 #if CONFIG_ESPER_LINK
 #include "near.h"

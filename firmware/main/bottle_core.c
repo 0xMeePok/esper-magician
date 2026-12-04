@@ -277,6 +277,21 @@ static void ask(bottle_t *b, uint32_t now)
     }
 }
 
+// The whole-number square root.
+static int isqrt(int n)
+{
+    int r = 0;
+    for (int bit = 1 << 30; bit; bit >>= 2) {
+        if (n >= r + bit) {
+            n -= r + bit;
+            r = (r >> 1) + bit;
+        } else {
+            r >>= 1;
+        }
+    }
+    return r;
+}
+
 void bottle_spin(bottle_t *b, uint32_t now, int power, int dir)
 {
     if (b->phase == BOTTLE_SPIN) {
@@ -284,13 +299,19 @@ void bottle_spin(bottle_t *b, uint32_t now, int power, int dir)
     }
     power = power < 0 ? 0 : power > 100 ? 100 : power;
     b->from = b->angle;
-    b->speed = 5000 + power * 50 + (int)rnd(b, 4000);
+    // How far it goes, harder going further; then the speed that slows to a
+    // stop just there (a distance of speed squared over twice the friction).
+    int least = (BOTTLE_TURN + 19) / 20;
+    int far = least + power * (BOTTLE_MOST_TURNS * BOTTLE_TURN - least) / 100;
+    far += (int)rnd(b, (uint32_t)(far / 4 + 1));
+    b->speed = isqrt(2 * BOTTLE_FRICTION * far) + 1;
     b->dir = dir > 0 ? 1 : dir < 0 ? -1 : rnd(b, 2) ? 1 : -1;
     b->phase = BOTTLE_SPIN;
     b->since = now;
     b->spins++;
     b->still = false;
     b->held = 0;
+    b->wind = 0;
 }
 
 void bottle_choose(bottle_t *b, uint32_t now, bool dare)
@@ -345,10 +366,23 @@ void bottle_tick(bottle_t *b, uint32_t now, int spin_dps, int tilt)
     default:
         break;
     }
-    // A twist on the table spins it, the way it turned.
-    if (reading && b->phase != BOTTLE_SPIN && b->still && rate >= BOTTLE_TWIST_DPS) {
-        int power = (rate - BOTTLE_TWIST_DPS) / 4;
-        bottle_spin(b, now, power, spin_dps > 0 ? -1 : 1);
+    // A twist on the table spins it, the way it turned, and the harder the
+    // twist the further: it's felt for BOTTLE_WIND_MS (or until it slows) for
+    // its fastest, since a flick is still speeding up when it first counts.
+    if (b->phase == BOTTLE_SPIN) {
+        b->wind = 0;
+    } else if (reading && b->wind) {
+        if (rate > b->wind) {
+            b->wind = rate;
+        }
+        if (rate < BOTTLE_TWIST_DPS || now - b->wind_since >= BOTTLE_WIND_MS) {
+            int power = (b->wind - BOTTLE_TWIST_DPS) * 100 / (BOTTLE_HARD_DPS - BOTTLE_TWIST_DPS);
+            bottle_spin(b, now, power, b->wind_dir);
+        }
+    } else if (reading && b->still && rate >= BOTTLE_TWIST_DPS) {
+        b->wind = rate;
+        b->wind_since = now;
+        b->wind_dir = spin_dps > 0 ? -1 : 1;
     }
 }
 

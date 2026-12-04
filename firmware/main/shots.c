@@ -190,6 +190,10 @@ static bool start_sender(void)
     if (s_send_go) {
         return true;
     }
+#if configNUMBER_OF_CORES < 2
+    // A single-core chip (the C3): pinning to core 1 would stop the program.
+    return false;
+#endif
     s_send_go = xSemaphoreCreateBinary();
     s_send_done = xSemaphoreCreateBinary();
     s_half_go = xSemaphoreCreateBinary();

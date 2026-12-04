@@ -9,10 +9,16 @@ firmware="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$firmware"
 out="$firmware/../public/firmware/esper-1.9"
 rm -rf "$out"
-for board in devkit-38 devkit-30; do
+for board in devkit-38 devkit-30 c3-supermini; do
   build="build-web-$board"
+  target=esp32
+  [ "$board" = c3-supermini ] && target=esp32c3
+  # A board on another chip needs a fresh build folder, not just a new sdkconfig.
+  if [ -f "$build/sdkconfig" ] && ! grep -q "^CONFIG_IDF_TARGET=\"$target\"" "$build/sdkconfig"; then
+    rm -rf "$build"
+  fi
   rm -f "$build/sdkconfig"
-  idf.py -B "$build" -D SDKCONFIG="$build/sdkconfig" \
+  idf.py -B "$build" -D IDF_TARGET="$target" -D SDKCONFIG="$build/sdkconfig" \
     -D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.board.$board" build
   python3 tools/web_firmware.py "$build" "$out/$board" "$board"
 done

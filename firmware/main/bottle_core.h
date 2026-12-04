@@ -50,6 +50,9 @@
 #define BOTTLE_TURN 4096        // angle units in a whole turn; 0 points up, clockwise
 #define BOTTLE_FRICTION 2600    // how fast a spin slows, in angle units a second, a second
 #define BOTTLE_TWIST_DPS 150    // turned this fast on the table (degrees a second) spins it
+#define BOTTLE_HARD_DPS 480     // and this fast (near the gyro's 500) is the hardest spin
+#define BOTTLE_WIND_MS 100      // a twist is felt this long, for its fastest, before it lets go
+#define BOTTLE_MOST_TURNS 8     // the hardest spin goes round about this many times; the softest, a 20th
 #define BOTTLE_STILL_DPS 60     // and it has to slow under this before another twist counts
 #define BOTTLE_TILT_DEG 30      // tilted this far towards you (truth) or away (dare) picks
 #define BOTTLE_LEVEL_DEG 15     // after lying within this of level
@@ -93,6 +96,9 @@ typedef struct {
     uint32_t held_since;
     bool level;       // has lain level since it asked
     bool still;       // has stopped twisting since the last spin
+    int wind;         // the fastest of the twist being felt (degrees a second), 0 if none
+    uint32_t wind_since;
+    int wind_dir;
     bool gyro;        // a reading has come from the gyro
     uint32_t rng;
     uint8_t wedge[BOTTLE_CELLS_X * BOTTLE_CELLS_Y]; // each block's slice; 255 off the table
@@ -107,7 +113,9 @@ void bottle_init(bottle_t *b, const bottle_deck_t *deck, uint32_t seed);
 void bottle_tick(bottle_t *b, uint32_t now_ms, int spin_dps, int tilt);
 
 // Spins it (unless it's spinning): `power` 0..100, `dir` 1 clockwise, -1 the
-// other way, 0 either. From the website: bottle_spin(b, now, 50, 0).
+// other way, 0 either. Power 0 turns it a 20th of the way round, 100 about
+// BOTTLE_MOST_TURNS times, and up to a quarter more by chance. From the
+// website: bottle_spin(b, now, 50, 0).
 void bottle_spin(bottle_t *b, uint32_t now_ms, int power, int dir);
 
 // Truth (false) or dare (true), when it asks; from the website.

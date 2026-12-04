@@ -2,17 +2,25 @@ menu "ESPER screen"
 
     choice ESPER_BOARD
         prompt "ESP32 board the screen is wired to"
+        default ESPER_BOARD_C3_SUPERMINI if IDF_TARGET_ESP32C3
         default ESPER_BOARD_DEVKIT_38
         help
             The screen's backlight (BLK) and the gyro board are on different
             pins on each board. Pick the one you wired; firmware/README.md has
-            both wirings.
+            the wirings. The C3 Super Mini needs the esp32c3 target
+            (idf.py set-target esp32c3).
 
         config ESPER_BOARD_DEVKIT_38
             bool "ESP32 DevKit 38-pin (BLK on GPIO 32)"
+            depends on IDF_TARGET_ESP32
 
         config ESPER_BOARD_DEVKIT_30
             bool "ESP32 DevKit 30-pin USB-C (BLK on GPIO 17)"
+            depends on IDF_TARGET_ESP32
+
+        config ESPER_BOARD_C3_SUPERMINI
+            bool "ESP32-C3 Super Mini (BLK on GPIO 5)"
+            depends on IDF_TARGET_ESP32C3
     endchoice
 
     config ESPER_SCREEN_PIXEL_CLOCK_MHZ

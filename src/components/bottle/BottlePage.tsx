@@ -442,7 +442,7 @@ export default function BottlePage() {
             <h2 id="bottle-how-heading">How to play</h2>
             <ol className="bottle-how__steps">
               <li>Lay the screen flat in the middle of the table, everyone sitting round it.</li>
-              <li>Give it a quick twist on the table to spin the bottle, or press Spin here.</li>
+              <li>Give it a quick twist on the table to spin the bottle (the harder the twist, the further it spins), or press Spin here.</li>
               <li>When it stops, its cap points at whoever’s turn it is (and with slices, their slice lights up and their name shows).</li>
               <li>
                 They lift the screen and tilt it towards themselves for a truth, or away from themselves (its top edge down) for a dare. Or

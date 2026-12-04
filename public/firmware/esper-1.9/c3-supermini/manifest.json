@@ -1,0 +1,39 @@
+{
+  "name": "ESPER player",
+  "version": "1.21.0",
+  "screen": "1.9",
+  "board": "c3-supermini",
+  "mediaOffset": 1900544,
+  "new_install_prompt_erase": false,
+  "builds": [
+    {
+      "chipFamily": "ESP32-C3",
+      "parts": [
+        {
+          "path": "bootloader.bin",
+          "offset": 0,
+          "size": 21296,
+          "sha256": "2a47488e2a5732b8ff394f7b3abd836792de8fc38fbfc25d18cc0444d862ee9d"
+        },
+        {
+          "path": "partition-table.bin",
+          "offset": 32768,
+          "size": 3072,
+          "sha256": "1feb824ad96874b2f758511312bf4617f5b8ee6927374af5a8ceae3199e691cc"
+        },
+        {
+          "path": "ota_data_initial.bin",
+          "offset": 57344,
+          "size": 8192,
+          "sha256": "7d2c7ac4888bfd75cd5f56e8d61f69595121183afc81556c876732fd3782c62f"
+        },
+        {
+          "path": "esper_player.bin",
+          "offset": 65536,
+          "size": 827120,
+          "sha256": "07b2030bb1296b668e2e8a56ce7110c39c47fc558c8959319e547f2149663052"
+        }
+      ]
+    }
+  ]
+}

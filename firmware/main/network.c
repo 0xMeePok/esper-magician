@@ -2,7 +2,6 @@
 
 #include <stdio.h>
 #include <string.h>
-#include "driver/uart.h"
 #include "serial_cmd.h"
 #include "esp_check.h"
 #include "esp_event.h"
@@ -16,6 +15,14 @@
 #include "dns.h"
 #include "improv.h"
 #include "mdns.h"
+#include "usb_port.h"
+
+// The chip, as Improv names it to the website.
+#if CONFIG_IDF_TARGET_ESP32C3
+#define CHIP_FAMILY "ESP32-C3"
+#else
+#define CHIP_FAMILY "ESP32"
+#endif
 
 static const char *TAG = "network";
 static const char *SETUP_TAG = "setup";
@@ -313,14 +320,14 @@ static int urls(const char **out, int max)
 
 static void serial_write(const uint8_t *data, size_t len)
 {
-    uart_write_bytes(UART_NUM_0, data, len);
+    usb_port_write(data, len);
 }
 
 static void serial_task(void *arg)
 {
     uint8_t buf[64];
     for (;;) {
-        int n = uart_read_bytes(UART_NUM_0, buf, sizeof(buf), pdMS_TO_TICKS(50));
+        int n = usb_port_read(buf, sizeof(buf), pdMS_TO_TICKS(50));
         for (int i = 0; i < n; i++) {
             improv_feed(buf[i]);
             serial_cmd_feed(buf[i]); // "shots N" from the website
@@ -359,17 +366,8 @@ esp_err_t network_start(void)
     // access point drop it part way through receiving a picture.
     ESP_RETURN_ON_ERROR(esp_wifi_set_ps(WIFI_PS_NONE), TAG, "power save");
 
-    uart_config_t uart = {
-        .baud_rate = 115200,
-        .data_bits = UART_DATA_8_BITS,
-        .parity = UART_PARITY_DISABLE,
-        .stop_bits = UART_STOP_BITS_1,
-        .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
-        .source_clk = UART_SCLK_DEFAULT,
-    };
-    ESP_RETURN_ON_ERROR(uart_driver_install(UART_NUM_0, 512, 0, 0, NULL, 0), TAG, "uart");
-    uart_param_config(UART_NUM_0, &uart);
-    improv_init(serial_write, join, urls, ESPER_FIRMWARE_NAME, ESPER_FIRMWARE_VERSION, "ESP32",
+    ESP_RETURN_ON_ERROR(usb_port_start(512), TAG, "usb");
+    improv_init(serial_write, join, urls, ESPER_FIRMWARE_NAME, ESPER_FIRMWARE_VERSION, CHIP_FAMILY,
                 "ESPER 1.9-inch screen");
     xTaskCreate(serial_task, "improv", 4096, NULL, 5, NULL);
 
