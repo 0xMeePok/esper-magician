@@ -10,8 +10,8 @@ export type Linked = { me: HubMe | null; children: LinkedBoard[] }
 /** Where sends go: this board over USB, one linked board (its MAC), or every linked board. */
 export type SendTarget = 'self' | 'children' | string
 
-const LINKED_KEY = 'esper-magician:linked'
-const TARGET_KEY = 'esper-magician:send-to'
+const LINKED_KEY = 'kybernetics:linked'
+const TARGET_KEY = 'kybernetics:send-to'
 const EMPTY: Linked = { me: null, children: [] }
 
 function readLinked(): Linked {

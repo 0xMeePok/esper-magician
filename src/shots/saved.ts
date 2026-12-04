@@ -1,8 +1,8 @@
 import { clampCount, DRINKS, PLACES, type Place, type Turn } from './shotsCore.ts'
 
 /** The Shots page's count and look, kept in this browser between visits. */
-const COUNT_KEY = 'esper-magician:shots-count'
-const LOOK_KEY = 'esper-magician:shots-look'
+const COUNT_KEY = 'kybernetics:shots-count'
+const LOOK_KEY = 'kybernetics:shots-look'
 
 export function readCount(): number {
   try {

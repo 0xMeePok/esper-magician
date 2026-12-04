@@ -187,7 +187,7 @@ export function openScreenWindow(): Window {
   const popup = window.open('about:blank', WINDOW_NAME, WINDOW_FEATURES)
   if (!popup) throw new WifiError('blocked')
   try {
-    popup.document.title = 'ESPER screen'
+    popup.document.title = 'Kybernetics screen'
     popup.document.body.style.font = '16px system-ui, sans-serif'
     popup.document.body.textContent = 'Getting your picture ready…'
   } catch {

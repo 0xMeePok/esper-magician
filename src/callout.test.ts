@@ -73,7 +73,7 @@ function overlap(a: CalloutOp, b: CalloutOp) {
 
 describe('the QR code', () => {
   it('takes http(s) links, adds https:// to a bare address, and turns down the rest', () => {
-    expect(normaliseLink('https://esper-magician.vercel.app')).toBe('https://esper-magician.vercel.app')
+    expect(normaliseLink('https://kybernetics.vercel.app')).toBe('https://kybernetics.vercel.app')
     expect(normaliseLink('  example.com/menu ')).toBe('https://example.com/menu')
     for (const bad of ['', 'hello', 'not a link', 'ftp://example.com', 'javascript:alert(1)', 'https://', 'http://localhost:3000']) {
       expect(normaliseLink(bad)).toBeNull()
@@ -85,7 +85,7 @@ describe('the QR code', () => {
   })
 
   it('is big enough to scan: at least 3 screen pixels a module, with its quiet zone, inside the screen', () => {
-    for (const link of ['example.com', 'https://esper-magician.vercel.app', `https://example.com/${'menu/'.repeat(20)}`]) {
+    for (const link of ['example.com', 'https://kybernetics.vercel.app', `https://example.com/${'menu/'.repeat(20)}`]) {
       const code = calloutQrCode(link)
       if (!code.ok) throw new Error(code.error)
       expect(code.scale).toBeGreaterThanOrEqual(QR_MIN_SCALE)
@@ -120,7 +120,7 @@ describe('the QR code', () => {
       arc() {},
       fill() {},
     }
-    drawCallout(context as never, SCREEN, CALLOUT_DEFAULT, { on: true, link: 'esper-magician.vercel.app' })
+    drawCallout(context as never, SCREEN, CALLOUT_DEFAULT, { on: true, link: 'kybernetics.vercel.app' })
     const white = rects.find((rect) => rect.fill === '#ffffff')!
     const black = rects.filter((rect) => rect.fill === '#000000')
     expect(black.length).toBeGreaterThan(100)
@@ -138,7 +138,7 @@ describe('the QR code', () => {
 
 describe('the callout layout', () => {
   const cases: Array<[string, CalloutContent]> = []
-  for (const qr of [null, calloutQrCode('https://esper-magician.vercel.app'), calloutQrCode(`https://example.com/${'menu/'.repeat(20)}`)]) {
+  for (const qr of [null, calloutQrCode('https://kybernetics.vercel.app'), calloutQrCode(`https://example.com/${'menu/'.repeat(20)}`)]) {
     for (const picture of [false, true]) {
       cases.push([`short, qr ${qr ? 'on' : 'off'}, picture ${picture}`, { name: 'Alex', description: 'Host tonight.', picture, qr }])
       cases.push([`long, qr ${qr ? 'on' : 'off'}, picture ${picture}`, { name: LONG_NAME, description: LONG_DESCRIPTION, picture, qr }])
@@ -183,7 +183,7 @@ describe('the callout layout', () => {
   })
 
   it('shows short words whole, and ends long ones in an ellipsis rather than dropping them', () => {
-    const withQr = calloutQrCode('https://esper-magician.vercel.app')
+    const withQr = calloutQrCode('https://kybernetics.vercel.app')
     for (const qr of [null, withQr]) {
       const short = layoutCallout(measure, SCREEN, { name: 'Alex', description: CALLOUT_DEFAULT.description, picture: true, qr })
       expect(short.filter((op) => op.kind === 'text').every((op) => !op.truncated)).toBe(true)
@@ -197,7 +197,7 @@ describe('the callout layout', () => {
   })
 
   it('keeps a long name whole, breaking only after a hyphen', () => {
-    for (const qr of [null, calloutQrCode('https://esper-magician.vercel.app')]) {
+    for (const qr of [null, calloutQrCode('https://kybernetics.vercel.app')]) {
       for (const description of ['Hi', LONG_DESCRIPTION]) {
         const name = layoutCallout(measure, SCREEN, { name: LONG_NAME, description, picture: true, qr }).find((op) => op.kind === 'text' && op.role === 'name')
         if (name?.kind !== 'text') throw new Error('no name')

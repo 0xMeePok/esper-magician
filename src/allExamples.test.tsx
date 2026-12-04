@@ -185,7 +185,7 @@ describe('examples on the page', () => {
     await type(name!, 'Ashley')
     await type(description, 'Bar manager. Birthdays are on me.')
     expect(calloutText()).toEqual({ name: 'Ashley', description: 'Bar manager. Birthdays are on me.' })
-    expect(JSON.parse(localStorage.getItem('esper-magician:callout')!)).toEqual(calloutText())
+    expect(JSON.parse(localStorage.getItem('kybernetics:callout')!)).toEqual(calloutText())
     expect(container.querySelector('.viewport canvas')?.getAttribute('aria-label')).toBe('Callout: Ashley. Bar manager. Birthdays are on me.')
     await click(row(container, 'Digital clock'))
     expect(container.querySelector('.callout-fields')).toBeNull()

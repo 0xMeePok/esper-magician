@@ -110,7 +110,7 @@ function pageViewport() {
 }
 
 async function storedCrops(): Promise<unknown[]> {
-  const open = idb.open('esper-magician')
+  const open = idb.open('kybernetics')
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
     open.onsuccess = () => resolve(open.result)
     open.onerror = () => reject(open.error)

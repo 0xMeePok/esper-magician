@@ -148,14 +148,14 @@ describe('Shots page', () => {
       field.form!.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
     })
     expect(shown()).toBe('42')
-    expect(localStorage.getItem('esper-magician:shots-count')).toBe('42')
+    expect(localStorage.getItem('kybernetics:shots-count')).toBe('42')
 
     await click(button('Reset to 0'))
     expect(shown()).toBe('0')
   })
 
   it('counts one per tip of the glass, and gets groggier', async () => {
-    localStorage.setItem('esper-magician:shots-count', '2')
+    localStorage.setItem('kybernetics:shots-count', '2')
     await mount()
     expect(level()).toBe('Normal')
     const tip = button('Hold to tip the glass')
@@ -178,7 +178,7 @@ describe('Shots page', () => {
   })
 
   it('sends the counter over USB, starting from the count, drink, way up and placement shown', async () => {
-    localStorage.setItem('esper-magician:shots-count', '5')
+    localStorage.setItem('kybernetics:shots-count', '5')
     await mount()
     await click(radio('tequila'))
     await click(radio('90'))
@@ -191,7 +191,7 @@ describe('Shots page', () => {
     expect(written).not.toBeNull()
     expect(readMediaHeader(written!)?.kind).toBe('shots')
     expect(parseShots(written!.subarray(MEDIA_HEADER_BYTES))).toEqual({ count: 5, drink: 1, turn: 1, place: 1 })
-    expect(JSON.parse(localStorage.getItem('esper-magician:shots-look')!)).toEqual({ drink: 1, turn: 1, place: 1 })
+    expect(JSON.parse(localStorage.getItem('kybernetics:shots-look')!)).toEqual({ drink: 1, turn: 1, place: 1 })
   })
 
   it('asks where the screen goes, and says which tilt counts there', async () => {

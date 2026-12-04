@@ -214,7 +214,7 @@ describe('compressed preview (ASH-35)', () => {
     expect(jobs).toHaveLength(1)
 
     // Saved with the upload so it survives a reload (ASH-35).
-    const open = idb.open('esper-magician')
+    const open = idb.open('kybernetics')
     const db = await new Promise<IDBDatabase>((resolve) => {
       open.onsuccess = () => resolve(open.result)
     })

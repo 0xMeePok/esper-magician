@@ -27,19 +27,19 @@
 // postMessage; this page then sends it to the screen on the same Wi-Fi. Keep
 // in step with src/flash/wifi.ts, and allowed() with allowed_origin() in web.c.
 (function () {
-  var SITE = 'https://esper-magician.vercel.app';
+  var SITE = 'https://kybernetics.vercel.app';
   var status = document.getElementById('status');
   var bar = document.getElementById('bar');
 
   function allowed(origin) {
     return origin === SITE ||
-      /^https:\/\/esper-magician-[a-z0-9-]+\.vercel\.app$/.test(origin) ||
+      /^https:\/\/kybernetics-[a-z0-9-]+\.vercel\.app$/.test(origin) ||
       /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
   }
 
   var opener = window.opener;
   if (!opener) {
-    status.innerHTML = 'To change the picture, use <a href="' + SITE + '">esper-magician</a>.';
+    status.innerHTML = 'To change the picture, use <a href="' + SITE + '">Kybernetics</a>.';
     return;
   }
 

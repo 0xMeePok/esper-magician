@@ -352,7 +352,7 @@ export default function BoardsPage() {
             <section className="panel boards-add" aria-labelledby="boards-add-heading">
               <h2 id="boards-add-heading">Add a board</h2>
               <ol className="boards-add__steps">
-                <li>Put the ESPER firmware on it once over USB, from any page, like any screen.</li>
+                <li>Put the Kybernetics firmware on it once over USB, from any page, like any screen.</li>
                 <li>Power it from any USB charger.</li>
                 <li>Click “Look for boards”, then hold it right next to the board plugged in, a few centimetres apart.</li>
               </ol>

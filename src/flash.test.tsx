@@ -266,7 +266,7 @@ describe('put it on my screen (ASH-19)', () => {
     // The preview turns to read as the screen will: wider than tall.
     expect([canvas().width, canvas().height]).toEqual([320, 170])
     expect(container.querySelector('.board-caption')?.textContent).toBe('Your screen on its side (320 × 170)')
-    expect(localStorage.getItem('esper-magician:example-turn')).toBe('3')
+    expect(localStorage.getItem('kybernetics:example-turn')).toBe('3')
     await click(usbButton())
     await settle(60)
     const [source] = calls.prepare![0]! as [{ blob: Blob }]

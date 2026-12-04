@@ -82,7 +82,7 @@ function labels(container: ParentNode) {
 }
 
 async function storedNames(): Promise<string[]> {
-  const open = indexedDB.open('esper-magician')
+  const open = indexedDB.open('kybernetics')
   const db = await new Promise<IDBDatabase>((resolve, reject) => {
     open.onsuccess = () => resolve(open.result)
     open.onerror = () => reject(open.error)
@@ -317,7 +317,7 @@ describe('saved uploads on the page', () => {
   it('keeps the preview when saving exceeds the quota', async () => {
     const container = await mountApp()
     await choose(container, new File([bytes], 'kept.png', { type: 'image/png' }))
-    const open = indexedDB.open('esper-magician')
+    const open = indexedDB.open('kybernetics')
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       open.onsuccess = () => resolve(open.result)
       open.onerror = () => reject(open.error)

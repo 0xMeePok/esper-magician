@@ -7,7 +7,7 @@ import type { Size } from './crop.ts'
  * 0 upright, 1 sideways with its pins on the right, 2 upside down, 3 pins on the left. Both are
  * laid out for it and turned onto the screen, so they read the right way up.
  */
-const KEY = 'esper-magician:example-turn'
+const KEY = 'kybernetics:example-turn'
 
 function read(): ClockTurn {
   try {

@@ -1,5 +1,6 @@
 import { parseCompressedChoices, type CompressedChoices } from './compress/choice.ts'
 import { parseScreenCrops, type ScreenCrops } from './crop.ts'
+import { moveOldDatabase } from './oldName.ts'
 
 export type UploadRecord = {
   id: string
@@ -13,7 +14,7 @@ export type UploadRecord = {
   compressed?: CompressedChoices
 }
 
-const DB_NAME = 'esper-magician'
+const DB_NAME = 'kybernetics'
 const DB_VERSION = 1
 const STORE = 'uploads'
 
@@ -27,7 +28,12 @@ export function isQuotaError(error: unknown): boolean {
   return name === 'QuotaExceededError' || name === 'NS_ERROR_DOM_QUOTA_REACHED'
 }
 
+/** Opens the database, first bringing over what was saved under the site's old name. */
 function openDb(): Promise<IDBDatabase> {
+  return moveOldDatabase(DB_NAME, openFresh).then(openFresh)
+}
+
+function openFresh(): Promise<IDBDatabase> {
   if (typeof indexedDB === 'undefined' || indexedDB === null) {
     return Promise.reject(new DOMException('IndexedDB is unavailable', 'SecurityError'))
   }

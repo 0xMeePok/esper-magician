@@ -19,8 +19,8 @@ export const CALLOUT_DEFAULT: CalloutText = { name: 'Alex', description: 'Host t
 export const CALLOUT_QR_DEFAULT: CalloutQr = { on: false, link: '' }
 export const CALLOUT_LIMITS = { name: 28, description: 120, link: 300 } as const
 
-const KEY = 'esper-magician:callout'
-const QR_KEY = 'esper-magician:callout-qr'
+const KEY = 'kybernetics:callout'
+const QR_KEY = 'kybernetics:callout-qr'
 
 function readText(): CalloutText {
   try {

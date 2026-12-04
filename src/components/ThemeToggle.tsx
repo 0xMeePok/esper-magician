@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 
-const KEY = 'esper-magician:theme'
+const KEY = 'kybernetics:theme'
 type Theme = 'light' | 'dark'
 
 function readTheme(): Theme {
