@@ -452,6 +452,19 @@ describe('put it on my screen (ASH-19)', () => {
     expect(calls.loadFirmware).toEqual([['devkit-38']])
   })
 
+  it('offers the ESP32-C3 Super Mini and installs its own firmware', async () => {
+    setFlashDriver(fakeDriver())
+    const container = await mount()
+    await upload(container)
+    const c3 = container.querySelector('input[name="esper-board"][value="c3-supermini"]')
+    expect(c3?.closest('label')?.textContent).toContain('ESP32-C3 Super Mini')
+    await click(c3)
+    expect(localStorage.getItem(BOARD_STORAGE_KEY)).toBe('c3-supermini')
+    await click(usbButton())
+    await settle(60)
+    expect(calls.loadFirmware).toEqual([['c3-supermini']])
+  })
+
   it("says so when the browser can't show the list of USB devices", async () => {
     // As in the Claude app's built-in browser: the list "closes" the moment it's asked for.
     setFlashDriver({ ...fakeDriver(), choosePort: async () => null })

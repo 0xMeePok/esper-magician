@@ -16,6 +16,8 @@ import {
   BOTTLE_MAX_PROMPT,
   BOTTLE_NO_READING,
   BOTTLE_POINT_MS,
+  BOTTLE_TURN,
+  BOTTLE_TWIST_DPS,
   BOTTLE_W,
   bottleAngle,
   bottleChoose,
@@ -239,6 +241,39 @@ describe('Spin the Bottle', () => {
     expect([...seen].sort()).toEqual(['ONE', 'THREE', 'TWO'])
     bottleChoose(b, 13000, true)
     expect([bottlePhase(b), bottlePrompt(b)]).toEqual(['dare', 'DARE'])
+  })
+
+  it('spins further the harder it is twisted, a 20th of a turn at the least', () => {
+    /** How far it goes round (in turns) after a flick that reads these speeds, 33 ms apart. */
+    const turns = (readings: number[], seed: number) => {
+      const b = newBottle(parseBottle(packBottle(['One'], ['Dare']))!, seed)
+      bottleTick(b, 0, 0)
+      readings.forEach((dps, k) => bottleTick(b, 33 * (k + 1), dps))
+      expect(bottlePhase(b)).toBe('spin')
+      let now = 33 * readings.length
+      let last = bottleAngle(b, now)
+      let gone = 0
+      while (bottlePhase(b) === 'spin') {
+        now += 10
+        bottleTick(b, now, 0)
+        const angle = bottleAngle(b, now)
+        const step = Math.abs(angle - last)
+        gone += Math.min(step, BOTTLE_TURN - step)
+        last = angle
+      }
+      return gone / BOTTLE_TURN
+    }
+    for (let seed = 1; seed <= 20; seed++) {
+      const soft = turns([BOTTLE_TWIST_DPS, 0], seed)
+      expect(soft).toBeGreaterThanOrEqual(1 / 20)
+      expect(soft).toBeLessThan(1 / 20 * 1.3)
+      const middling = turns([300, 0], seed)
+      // A flick is still speeding up when it first counts: its fastest is what spins it.
+      const hard = turns([200, 480, 400, 0], seed)
+      expect(middling).toBeGreaterThan(soft)
+      expect(hard).toBeGreaterThan(middling)
+      expect(hard).toBeGreaterThanOrEqual(8)
+    }
   })
 
   it('cuts the table into slices clockwise from the top, and knows which it points to', () => {

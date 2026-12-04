@@ -1,7 +1,8 @@
 /**
- * The ESP32 boards the 1.9-inch screen can be wired to. Like ESPVerse, each board gets its own
- * firmware build, because the backlight and gyro pins differ: firmware made for one board's
- * wiring leaves the other's backlight pin alone, and the screen looks dead.
+ * The boards the 1.9-inch screen can be wired to: two ESP32 DevKits and an ESP32-C3 Super Mini.
+ * Like ESPVerse, each board gets its own firmware build, because the backlight and gyro pins
+ * differ (and the C3 is another chip): firmware made for one board's wiring leaves the other's
+ * backlight pin alone, and the screen looks dead.
  * Keep in step with ESPER_BOARD in firmware/main/Kconfig.projbuild.
  */
 export const boards = [
@@ -14,6 +15,11 @@ export const boards = [
     id: 'devkit-30',
     title: '30-pin USB-C DevKit',
     detail: 'CH340C USB chip. Screen BLK on GPIO 17, gyro board on GPIO 5 and 15.',
+  },
+  {
+    id: 'c3-supermini',
+    title: 'ESP32-C3 Super Mini',
+    detail: 'Its own USB, no USB chip. Screen BLK on GPIO 5, gyro board on GPIO 0 and 1.',
   },
 ] as const
 

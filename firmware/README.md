@@ -3,9 +3,11 @@
 This is an [ESP-IDF](https://docs.espressif.com/projects/esp-idf/en/stable/esp32/get-started/index.html)
 project for the ESPER screen: a 1.9-inch ST7789 (170×320, portrait) wired to an
 ESP32 DevKit, either the 38-pin one (ESP32-WROOM-32E, CP2102 USB-serial) or the
-30-pin USB-C one (ESP32-WROOM, CH340C USB-serial). Both have 4 MB of flash.
+30-pin USB-C one (ESP32-WROOM, CH340C USB-serial), or to an **ESP32-C3 Super
+Mini** (a different chip, with its own USB and no USB-serial chip). All three
+have 4 MB of flash.
 
-The two boards put the screen's backlight (BLK) and the gyro board on
+The boards put the screen's backlight (BLK) and the gyro board on
 different pins, so each gets its own build. Firmware for the wrong board never switches
 the backlight on, and the screen looks dead. The website asks which board you
 have before installing, and the screen prints its board in its boot log.
@@ -85,8 +87,10 @@ lying flat on the table. The website's Bottle page sends the truths and dares
 ticked there (family-friendly and 18+ lists built in, and any the person types),
 up to 120 of each, and how many slices to cut the table into (none, or 2 to 20)
 with a name for each. A pixel bottle lies on a round table; a quick twist of the
-screen on the table (the gyro turning faster than 150°/s) spins it, faster for
-a harder twist, and it slows evenly to a stop. Its cap flashes at whoever it
+screen on the table (the gyro turning faster than 150°/s) spins it, and the
+harder the twist the further it goes: its fastest over the first 0.1 s counts,
+from a 20th of a turn at 150°/s to about eight turns at 480°/s (the gyro reads
+up to 500°/s), plus up to a quarter more by chance. It slows evenly to a stop. Its cap flashes at whoever it
 points to for 1.5 s (with slices, their slice lights up and their name shows),
 then it asks "truth or dare?": lifted and tilted 30° towards whoever reads it
 (its top edge up) for a truth, or away (its top edge down) for a dare, after
@@ -170,6 +174,37 @@ the gyro board is in `wiring-30pin-gyro.png` (30-pin) and `wiring-38pin-gyro.png
 (38-pin) at the top of the repo. There's no button: everything comes from the
 gyro.
 
+### ESP32-C3 Super Mini, on a half breadboard
+
+The C3 sits across the middle with its USB-C off the right end. The screen
+lies over the top rails, its pins next to the C3's top row, and the gyro board
+over the bottom rails, so the whole thing fits on a half-size breadboard. The
+picture is `wiring-c3-half-gyro.png` at the top of the repo.
+
+| Screen pin | C3 Super Mini pin |
+| --- | --- |
+| SCL | GPIO 21 |
+| SDA | GPIO 20 |
+| RES | GPIO 10 |
+| DC | GPIO 7 |
+| CS | GPIO 6 |
+| BLK | GPIO 5 |
+| VCC | 3.3 |
+| GND | G |
+
+| Gyro board pin | C3 Super Mini pin |
+| --- | --- |
+| SDA | GPIO 1 |
+| SCL | GPIO 0 |
+| VCC, NCS | 3.3 |
+| GND, ADO, FSYNC | G |
+
+The C3's **3.3** and **G** go to the bottom rails, with two jumpers carrying
+them up to the top rails for the screen. GPIO 2, 8 and 9 stay empty: they
+decide how the C3 starts (8 is the blue LED, 9 the BOOT button). GPIO 20 and 21
+are free for the screen because the C3 talks to the computer over its own USB,
+which also carries the log.
+
 Go by the labels printed on your screen. If its pins are in a different order,
 move the wires to match the labels, not the positions. The pins live in
 `main/board.h`; if you wire a pin differently, change that line and build again.
@@ -180,7 +215,7 @@ From `partitions.media.csv`, which `src/flashLayout.ts` on the website follows:
 
 | Partition | Offset | Size | Holds |
 | --- | --- | --- | --- |
-| bootloader | 0x1000 | 26 KB | ESP-IDF bootloader |
+| bootloader | 0x1000 (0x0 on the C3) | 26 KB | ESP-IDF bootloader |
 | partition table | 0x8000 | 3 KB | |
 | nvs | 0x9000 | 20 KB | Wi-Fi details, the shot count, linked and paired boards |
 | otadata | 0xE000 | 8 KB | which player slot to start |
@@ -225,6 +260,7 @@ main/
 ├── guess_core.c     the game's rules, its gestures and its picture (plain C, tested on a computer)
 ├── bottle_screen.c  Spin the Bottle on the screen: the gyro's twists and tips, the website's spins and picks
 ├── bottle_core.c    the bottle's spin, truth or dare, and its picture (plain C, tested on a computer)
+├── usb_port.c       the USB serial port: UART0 through the DevKit's USB chip, or the C3's own USB
 ├── serial_cmd.c     "shots N", "shots drink N", "shots turn N", "shots place N", "shots?", "bottle spin|truth|dare", "imu ?" and "time MS OFFSET" from the website over USB
 ├── gif_decoder.c    streaming GIF decoder (plain C, tested on a computer)
 ├── network.c        Wi-Fi station, setup hotspot, mDNS name esper-xxxxxx.local, Improv over USB
@@ -237,7 +273,7 @@ main/
 └── test_card.c      the colour test card
 ```
 
-JPEGs are decoded by the TJpgDec copy in the ESP32's ROM, which reads only
+JPEGs are decoded by the TJpgDec copy in the ESP32's (or the C3's) ROM, which reads only
 baseline JPEGs; the website always sends baseline. GIFs are decoded row by row
 straight to the screen, so no full-frame buffer is needed.
 
@@ -254,7 +290,7 @@ Open the ESP-IDF terminal (Windows) or run `. $HOME/esp/esp-idf/export.sh`
 
 ```bash
 cd firmware
-idf.py set-target esp32      # only the first time
+idf.py set-target esp32      # only the first time; esp32c3 for the C3 Super Mini
 idf.py menuconfig            # ESPER screen -> pick your board (38-pin is the default)
 idf.py build
 idf.py -p PORT flash monitor
@@ -263,13 +299,17 @@ idf.py -p PORT flash monitor
 `PORT` is the board's serial port, such as `COM5` on Windows,
 `/dev/cu.usbserial-0001` on macOS, or `/dev/ttyUSB0` on Linux. If flashing
 doesn't start, hold **BOOT**, tap **EN**, release **BOOT**, and try again.
+The C3 Super Mini shows up as `/dev/cu.usbmodem…` on macOS (`/dev/ttyACM0` on
+Linux); for the C3 also add `-D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.board.c3-supermini"`
+the first time, for its USB log and 160 MHz clock. If it won't flash, hold
+**BOOT** while plugging it in.
 
 To put a picture on without the website, size it to 170×320 or smaller, save it
 as a baseline JPEG or a GIF, then:
 
 ```bash
 python tools/make_media.py picture.jpg media.bin
-python -m esptool --chip esp32 write_flash 0x1D0000 media.bin
+python -m esptool --chip esp32 write_flash 0x1D0000 media.bin   # --chip esp32c3 for the C3
 ```
 
 Give it several pictures to store them all; each then shows for 15 s, in that
@@ -368,3 +408,9 @@ not run on hardware. These parts are best guesses until it does:
 - **JPEG drawing**, which uses the ROM decoder and can't run on a computer.
 - **Wi-Fi and the receiving page**, which were tested in Chrome against a
   stand-in for the screen running on a computer.
+- **The ESP32-C3 Super Mini build.** It builds, but hasn't run on a C3: the
+  website's commands over the C3's own USB, restarting it from the website,
+  and how fast it draws at 160 MHz on one core (the shot counter draws on one
+  core instead of two) are untested. With Wi-Fi turned on, the C3's player is
+  about 63 KB too big for its 896 KB slot, so Wi-Fi on the C3 would need a new
+  flash layout.

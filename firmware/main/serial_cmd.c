@@ -2,7 +2,6 @@
 #include "serial_cmd.h"
 #include <stdlib.h>
 #include <string.h>
-#include "driver/uart.h"
 #include "esp_check.h"
 #include "esp_log.h"
 #include "freertos/FreeRTOS.h"
@@ -12,6 +11,7 @@
 #include "clock.h"
 #include "imu.h"
 #include "shots.h"
+#include "usb_port.h"
 #if CONFIG_ESPER_LINK
 #include "link.h"
 #include "near.h"
@@ -122,7 +122,7 @@ static void listen(void *arg)
     int idle = 0;
 #endif
     for (;;) {
-        int n = uart_read_bytes(UART_NUM_0, buf, sizeof(buf), pdMS_TO_TICKS(50));
+        int n = usb_port_read(buf, sizeof(buf), pdMS_TO_TICKS(50));
 #if CONFIG_ESPER_LINK
         // The raw bytes of a "link data" stopped part way: give up on them after a second.
         if (n <= 0 && s_raw_left && ++idle >= 20) {
@@ -152,20 +152,8 @@ static void listen(void *arg)
 esp_err_t serial_cmd_start(void)
 {
 #if !CONFIG_ESPER_WIFI
-    uart_config_t uart = {
-        .baud_rate = 115200,
-        .data_bits = UART_DATA_8_BITS,
-        .parity = UART_PARITY_DISABLE,
-        .stop_bits = UART_STOP_BITS_1,
-        .flow_ctrl = UART_HW_FLOWCTRL_DISABLE,
-        .source_clk = UART_SCLK_DEFAULT,
-    };
-    // Installing the driver empties the port: let the log lines already on
-    // their way out finish first.
-    uart_wait_tx_idle_polling(UART_NUM_0);
     // Room for a whole piece of a picture passed on to a linked board (link.h).
-    ESP_RETURN_ON_ERROR(uart_driver_install(UART_NUM_0, 4096, 0, 0, NULL, 0), TAG, "uart");
-    uart_param_config(UART_NUM_0, &uart);
+    ESP_RETURN_ON_ERROR(usb_port_start(4096), TAG, "usb");
     ESP_RETURN_ON_FALSE(xTaskCreate(listen, "commands", 4096, NULL, 5, NULL) == pdPASS, ESP_ERR_NO_MEM, TAG,
                         "no task");
 #endif

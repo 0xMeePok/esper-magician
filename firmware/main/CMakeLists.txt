@@ -1,5 +1,5 @@
 set(srcs "main.c" "screen.c" "test_card.c" "media.c" "media_format.c" "gif_decoder.c"
-         "scene.c" "scene_format.c" "shots.c" "shots_core.c" "serial_cmd.c" "clock.c" "clock_core.c"
+         "scene.c" "scene_format.c" "shots.c" "shots_core.c" "serial_cmd.c" "usb_port.c" "clock.c" "clock_core.c"
          "imu.c" "imu_core.c" "guess_core.c" "guess_screen.c"
          "bottle_core.c" "bottle_screen.c")
 set(pages "")
