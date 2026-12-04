@@ -22,6 +22,20 @@ beforeEach(() => {
   window.history.replaceState(null, '', '/')
   localStorage.clear()
   uploads.list = []
+  // Every card counts as on screen.
+  vi.stubGlobal(
+    'IntersectionObserver',
+    class {
+      seen: (entries: { isIntersecting: boolean }[]) => void
+      constructor(seen: (entries: { isIntersecting: boolean }[]) => void) {
+        this.seen = seen
+      }
+      observe() {
+        this.seen([{ isIntersecting: true }])
+      }
+      disconnect() {}
+    },
+  )
 })
 
 afterEach(() => {
@@ -66,7 +80,7 @@ describe('Home page', () => {
     const container = await mount()
     expect(container.querySelector('h1')?.textContent).toBe('make this keychain an accessory that')
     expect(container.querySelector('.home-hello')?.textContent).toBe('hello!')
-    expect(container.querySelector('.home-benefits')?.textContent).toBe('benefits, aids and adds fun to you :3')
+    expect(container.querySelector('.home-benefits')?.textContent).toBe('benefits, aids and adds fun :3')
     expect(container.querySelector('.brand')?.textContent).toBe('Kybernetics')
     expect(container.querySelector('.dock [aria-current="page"]')?.textContent).toBe('index')
     expect([...container.querySelectorAll('.home-card')].map((card) => card.getAttribute('href'))).toEqual([
@@ -78,6 +92,12 @@ describe('Home page', () => {
       '/boards',
       '/proximity',
     ])
+
+    // Each card plays its page's screen; Boards shows one board running two more.
+    const cards = [...container.querySelectorAll('.home-card')]
+    expect(cards.every((card) => card.querySelector('.home-thumb .home-thumb__screen'))).toBe(true)
+    expect(container.querySelectorAll('.home-card[href="/boards"] .home-thumb__board')).toHaveLength(3)
+    expect(container.querySelector('.home-card[href="/forehead"] .home-thumb__screen')?.getAttribute('style')).toContain('width: 218px')
 
     await click(container.querySelector('.home-card[href="/forehead"]')!)
     expect(window.location.pathname).toBe('/forehead')

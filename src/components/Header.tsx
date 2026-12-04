@@ -4,7 +4,7 @@ import ThemeToggle from './ThemeToggle.tsx'
 
 const COPY: Record<PageId, { tagline: string; subtitle: string }> = {
   home: {
-    tagline: 'Make this keychain an accessory that benefits, aids and adds fun to you.',
+    tagline: 'Make this keychain an accessory that benefits, aids and adds fun.',
     subtitle: 'Pictures, a clock, signs, games and more on a 1.9-inch screen.',
   },
   pictures: {
