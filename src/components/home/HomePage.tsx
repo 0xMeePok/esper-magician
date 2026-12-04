@@ -37,14 +37,14 @@ const SLIDES: readonly Slide[] = [
   { id: 'proximity', name: 'Proximity', showing: 'how near your friends are', page: 'proximity', ms: 6000 },
 ]
 
-const CARDS: readonly { page: PageId; tag: 'Show' | 'Play' | 'Link'; title: string; body: string }[] = [
-  { page: 'pictures', tag: 'Show', title: 'Pictures', body: 'Your own picture or GIF, cropped to fit.' },
-  { page: 'screens', tag: 'Show', title: 'Screens', body: 'A clock, or a callout with your name and a QR code.' },
-  { page: 'text', tag: 'Show', title: 'Text', body: 'A sign: scrolling, neon or LED letters.' },
-  { page: 'shots', tag: 'Play', title: 'Shots', body: 'A shot counter: every tip of the glass counts one.' },
-  { page: 'forehead', tag: 'Play', title: 'Forehead', body: 'A guessing game: tip down if you got it, up to pass.' },
-  { page: 'boards', tag: 'Link', title: 'Boards', body: 'Run several screens from one, by radio.' },
-  { page: 'proximity', tag: 'Link', title: 'Proximity', body: 'How near your other boards are.' },
+const CARDS: readonly { page: PageId; tag: 'Show' | 'Play' | 'Link'; title: string; body: string; shows: SlideId | 'boards' }[] = [
+  { page: 'pictures', shows: 'pictures', tag: 'Show', title: 'Pictures', body: 'Your own picture or GIF, cropped to fit.' },
+  { page: 'screens', shows: 'clock', tag: 'Show', title: 'Screens', body: 'A clock, or a callout with your name and a QR code.' },
+  { page: 'text', shows: 'text', tag: 'Show', title: 'Text', body: 'A sign: scrolling, neon or LED letters.' },
+  { page: 'shots', shows: 'shots', tag: 'Play', title: 'Shots', body: 'A shot counter: every tip of the glass counts one.' },
+  { page: 'forehead', shows: 'forehead', tag: 'Play', title: 'Forehead', body: 'A guessing game: tip down if you got it, up to pass.' },
+  { page: 'boards', shows: 'boards', tag: 'Link', title: 'Boards', body: 'Run several screens from one, by radio.' },
+  { page: 'proximity', shows: 'proximity', tag: 'Link', title: 'Proximity', body: 'How near your other boards are.' },
 ]
 
 function go(event: MouseEvent<HTMLAnchorElement>, id: PageId) {
@@ -228,6 +228,58 @@ function SlideScreen({ id, size, onSignSize }: { id: SlideId; size: Size; onSign
   return <ProximityScreen />
 }
 
+const THUMB_H = 116
+
+/** True once the element is on screen (or near it), false when it scrolls away: only shown cards play. */
+function useOnScreen<T extends Element>() {
+  const ref = useRef<T>(null)
+  // With no way to tell, always on.
+  const [seen, setSeen] = useState(() => typeof IntersectionObserver !== 'function')
+  useEffect(() => {
+    const element = ref.current
+    if (!element || typeof IntersectionObserver !== 'function') return
+    const watch = new IntersectionObserver(([entry]) => setSeen(Boolean(entry?.isIntersecting)), { rootMargin: '120px' })
+    watch.observe(element)
+    return () => watch.disconnect()
+  }, [])
+  return [ref, seen] as const
+}
+
+/** A screen drawn at its own pixels, shrunk to the card's height. */
+function SmallScreen({ id, size, onSignSize }: { id: SlideId; size: Size; onSignSize: (size: Size) => void }) {
+  const k = THUMB_H / size.height
+  return (
+    <span className="home-thumb__screen" style={{ width: Math.round(size.width * k), height: Math.round(size.height * k) }}>
+      <span className="home-thumb__pixels" style={{ width: size.width, height: size.height, transform: `scale(${k})` }}>
+        <SlideScreen id={id} size={size} onSignSize={onSignSize} />
+      </span>
+    </span>
+  )
+}
+
+/** What the card's page puts on the screen, playing while the card is in view. */
+function CardPreview({ shows, turn }: { shows: SlideId | 'boards'; turn: number }) {
+  const [ref, seen] = useOnScreen<HTMLSpanElement>()
+  const [sign, setSign] = useState<Size>(() => designSize((usable(readDraft()?.design) ?? newDesign(TALL)).orientation, TALL))
+  const onSignSize = useCallback((next: Size) => setSign((now) => (now.width === next.width && now.height === next.height ? now : next)), [])
+  return (
+    <span ref={ref} className="home-thumb" aria-hidden="true">
+      {!seen ? null : shows === 'boards' ? (
+        // One board plugged in runs the others: the same clock on three screens.
+        <span className="home-thumb__boards">
+          {[0, 1, 2].map((i) => (
+            <span key={i} className="home-thumb__board" data-hub={i === 0 || undefined}>
+              <SmallScreen id="clock" size={turnedSize(TALL, turn)} onSignSize={onSignSize} />
+            </span>
+          ))}
+        </span>
+      ) : (
+        <SmallScreen key={`${shows}:${turn}`} id={shows} size={sizeOf(shows, turn, sign)} onSignSize={onSignSize} />
+      )}
+    </span>
+  )
+}
+
 export default function HomePage() {
   const [at, setAt] = useState(0)
   const [playing, setPlaying] = useState(() => !reducedMotion())
@@ -290,7 +342,7 @@ export default function HomePage() {
           </div>
 
           <div className="home-hero__tail">
-            <p className="home-benefits">benefits, aids and adds fun to you :3</p>
+            <p className="home-benefits">benefits, aids and adds fun :3</p>
             <p className="home-now" aria-live="polite">
               now showing: {slide.showing}
             </p>
@@ -306,6 +358,7 @@ export default function HomePage() {
             {CARDS.map((card) => (
               <li key={card.page}>
                 <a className="home-card" data-tag={card.tag} href={pathFor(card.page)} onClick={(event) => go(event, card.page)}>
+                  <CardPreview shows={card.shows} turn={turn} />
                   <span className="home-card__tag">{card.tag}</span>
                   <span className="home-card__title">{card.title}</span>
                   <span className="home-card__body">{card.body}</span>
