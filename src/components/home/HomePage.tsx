@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState, type MouseEvent } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, type MouseEvent } from 'react'
 import { turnedSize, useExampleTurn } from '../../exampleTurn.ts'
 import { BUILT_IN_PROMPTS } from '../../bottle/decks.ts'
 import { bottleChoose, bottleImage, bottlePhase, bottleSpin, bottleTick, newBottle, packBottle, parseBottle, BOTTLE_H, BOTTLE_NO_READING, BOTTLE_W } from '../../bottle/bottleCore.ts'
@@ -22,6 +22,8 @@ import ClockPreview from '../ClockPreview.tsx'
 import Footer from '../Footer.tsx'
 import Header from '../Header.tsx'
 import DesignPreview from '../text/DesignPreview.tsx'
+import { ART, shotBackFrame, shotFrontFrame, shotHeadFrame, shotMotion, shotTipped, SHOT_CLIP, SHOT_PIVOT, tagFrame, TAG_CLIP } from './sceneArt.ts'
+import { wearFrame, WEAR_CLIP, WEAR_W } from './wearArt.ts'
 import './home-page.css'
 
 type Size = { width: number; height: number }
@@ -44,7 +46,7 @@ const SLIDES: readonly Slide[] = [
 
 const CARDS: readonly { page: PageId; tag: 'Show' | 'Play' | 'Link'; title: string; body: string; shows: SlideId | 'boards' | 'nearby' }[] = [
   { page: 'pictures', shows: 'pictures', tag: 'Show', title: 'Pictures', body: 'Your own picture or GIF, cropped to fit.' },
-  { page: 'screens', shows: 'clock', tag: 'Show', title: 'Screens', body: 'A clock, or a callout with your name and a QR code.' },
+  { page: 'screens', shows: 'callout', tag: 'Show', title: 'Screens', body: 'A clock, or a callout with your name and a QR code.' },
   { page: 'text', shows: 'text', tag: 'Show', title: 'Text', body: 'A sign: scrolling, neon or LED letters.' },
   { page: 'shots', shows: 'shots', tag: 'Play', title: 'Shots', body: 'A shot counter: every tip of the glass counts one.' },
   { page: 'forehead', shows: 'forehead', tag: 'Play', title: 'Forehead', body: 'A guessing game: tip down if you got it, up to pass.' },
@@ -88,16 +90,16 @@ function useScreenCanvas(draw: (ctx: CanvasRenderingContext2D, t: number, image:
   return ref
 }
 
-function ShotsScreen() {
-  // The count and drink you set on the Shots page; the preview tips the glass every few seconds.
+function ShotsScreen({ wide = false }: { wide?: boolean }) {
+  // The count and drink you set on the Shots page; the preview tips the glass every few seconds, in
+  // time with the guy knocking one back in the hero. Wide, it lies on its side whichever way you set.
   const [shots] = useState(() => {
     const look = readLook()
-    return newShots(readCount(), (Math.random() * 0xffffffff) >>> 0, look.drink, look.turn)
+    return newShots(readCount(), (Math.random() * 0xffffffff) >>> 0, look.drink, wide && !(look.turn & 1) ? 1 : look.turn)
   })
   const size = { width: shotsWidth(shots), height: shotsHeight(shots) }
   const ref = useScreenCanvas((ctx, t, image) => {
-    const phase = t % 3000
-    tiltShots(shots, phase > 1400 && phase < 2000)
+    tiltShots(shots, shotTipped(performance.now()))
     advanceShots(shots, t)
     image.current = shotsImage(shots, image.current)
     ctx.putImageData(image.current, 0, 0)
@@ -254,10 +256,186 @@ function SlideScreen({ id, size, onSignSize }: { id: SlideId; size: Size; onSign
   if (id === 'callout') return <CalloutPreview width={size.width} height={size.height} />
   if (id === 'pictures') return <PictureScreen size={size} />
   if (id === 'text') return <SignScreen onSize={onSignSize} />
-  if (id === 'shots') return <ShotsScreen />
+  if (id === 'shots') return <ShotsScreen wide={size.width > size.height} />
   if (id === 'forehead') return <ForeheadScreen />
   if (id === 'bottle') return <BottleScreen />
   return <ProximityScreen />
+}
+
+/**
+ * How the hero's screen is worn: hanging off a keychain, or on its side on someone: a sign or a
+ * picture clipped into her hair, the callout as a host's name tag, the shot counter on the side of
+ * a guy's head as he knocks one back.
+ */
+type Wear = 'keychain' | 'hairclip' | 'nametag' | 'shots'
+const WORN_AS: Partial<Record<SlideId, Wear>> = { text: 'hairclip', pictures: 'hairclip', callout: 'nametag', shots: 'shots' }
+/** Where each goes on them (art pixels), how it leans, and its longest side there (bezel and all). */
+const ON_THEM: Record<Exclude<Wear, 'keychain'>, { x: number; y: number; angle: number; long: number }> = {
+  hairclip: { ...WEAR_CLIP, long: 84 },
+  nametag: { ...TAG_CLIP, long: 96 },
+  shots: { ...SHOT_CLIP, long: 78 },
+}
+/** The hero's frame, and the scenes drawn into it at whole pixels. */
+const FRAME = 352
+const WEAR_SCALE = FRAME / WEAR_W
+
+/** Where the screen goes when worn: from the middle of the frame to its place on them, lying down. */
+function wornTransform(wear: Exclude<Wear, 'keychain'>, size: Size): string {
+  const on = ON_THEM[wear]
+  const k = on.long / (Math.max(size.width, size.height) + 14)
+  const dx = (on.x + 0.5) * WEAR_SCALE - FRAME / 2
+  const dy = (on.y + 0.5) * WEAR_SCALE - FRAME / 2
+  // A sign made to stand upright still lies down.
+  const angle = on.angle + (size.height > size.width ? -90 : 0)
+  return `translate(${dx}px, ${dy}px) rotate(${angle}deg) scale(${k.toFixed(3)})`
+}
+
+const CHAIN_H = 1600
+/** One link face on and the next edge on, this far apart (px). */
+const LINK_PITCH = 26
+const LINKS = Math.ceil(CHAIN_H / LINK_PITCH) + 1
+
+/**
+ * A steel cable chain from off the top of the page down to the ring: oval links, one face on and the
+ * next edge on, each through the one before (behind its lower bar, in front of the next one's upper).
+ */
+function Chain({ bottom }: { bottom: string }) {
+  const id = useId().replace(/:/g, '')
+  const at = (k: number) => CHAIN_H - 22 - k * LINK_PITCH
+  const links = Array.from({ length: LINKS }, (_, k) => k)
+  return (
+    <svg className="home-chain" width="20" height={CHAIN_H} viewBox={`0 0 20 ${CHAIN_H}`} aria-hidden="true" style={{ bottom }}>
+      <defs>
+        <linearGradient id={`${id}m`} gradientUnits="userSpaceOnUse" x1="3" y1="0" x2="17" y2="22">
+          <stop offset="0" stopColor="#fbfcfe" />
+          <stop offset="0.35" stopColor="#c8ccd4" />
+          <stop offset="0.7" stopColor="#868b96" />
+          <stop offset="1" stopColor="#555a65" />
+        </linearGradient>
+        <linearGradient id={`${id}r`} gradientUnits="userSpaceOnUse" x1="7.5" y1="0" x2="12.5" y2="0">
+          <stop offset="0" stopColor="#4a4f59" />
+          <stop offset="0.42" stopColor="#eef0f4" />
+          <stop offset="0.7" stopColor="#a2a7b1" />
+          <stop offset="1" stopColor="#50555f" />
+        </linearGradient>
+      </defs>
+      {links.map((k) => (
+        <g key={`f${k}`} transform={`translate(1 ${at(k)})`}>
+          <rect x="2.5" y="0" width="14" height="22" rx="7" fill="none" stroke="#2c2f36" strokeWidth="5.4" />
+          <rect x="2.5" y="0" width="14" height="22" rx="7" fill="none" stroke={`url(#${id}m)`} strokeWidth="3.2" />
+          <path d="M4.6 7 Q5 2.4 8.6 1.6" fill="none" stroke="#ffffff" strokeWidth="1" strokeLinecap="round" opacity="0.85" />
+        </g>
+      ))}
+      {links.map((k) => (
+        <g key={`r${k}`} transform={`translate(0 ${at(k + 1)})`}>
+          <rect x="7.5" y="16" width="5" height="16" rx="2.5" fill={`url(#${id}r)`} stroke="#2c2f36" strokeWidth="1" />
+          <path d="M9.3 18.5 V29.5" stroke="#ffffff" strokeWidth="0.8" strokeLinecap="round" opacity="0.75" />
+        </g>
+      ))}
+      {links.map((k) => (
+        <g key={`b${k}`} transform={`translate(1 ${at(k)})`}>
+          <path d="M4.2 19.57 A7 7 0 0 0 14.8 19.57" fill="none" stroke="#2c2f36" strokeWidth="5.4" />
+          <path d="M4.2 19.57 A7 7 0 0 0 14.8 19.57" fill="none" stroke={`url(#${id}m)`} strokeWidth="3.2" />
+        </g>
+      ))}
+    </svg>
+  )
+}
+
+/** A split ring: two turns of flat steel wire, one just behind the other. */
+function Ring() {
+  const id = useId().replace(/:/g, '')
+  return (
+    <svg className="home-ring" width="32" height="32" viewBox="0 0 32 32" aria-hidden="true">
+      <defs>
+        <linearGradient id={`${id}m`} x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#fbfcfe" />
+          <stop offset="0.4" stopColor="#c3c7cf" />
+          <stop offset="0.75" stopColor="#80858f" />
+          <stop offset="1" stopColor="#4f5460" />
+        </linearGradient>
+      </defs>
+      <circle cx="16.8" cy="16.6" r="12" fill="none" stroke="#2c2f36" strokeWidth="4.6" />
+      <circle cx="16.8" cy="16.6" r="12" fill="none" stroke={`url(#${id}m)`} strokeWidth="2.6" />
+      <circle cx="15.2" cy="15.4" r="12" fill="none" stroke="#2c2f36" strokeWidth="4.6" />
+      <circle cx="15.2" cy="15.4" r="12" fill="none" stroke={`url(#${id}m)`} strokeWidth="2.6" />
+      <path d="M6.4 10.6 Q9.4 5 15.4 4" fill="none" stroke="#ffffff" strokeWidth="1.1" strokeLinecap="round" opacity="0.9" />
+    </svg>
+  )
+}
+
+/** One of the people the screen is worn on, redrawn every `every` ms. */
+function Person({ draw, className, every = 80 }: { draw: (t: number, out: Uint8ClampedArray<ArrayBuffer>) => unknown; className: string; every?: number }) {
+  const ref = useScreenCanvas((ctx, t, image) => {
+    image.current ??= new ImageData(ART, ART)
+    draw(t, image.current.data)
+    ctx.putImageData(image.current, 0, 0)
+  }, every)
+  return <canvas ref={ref} className={`home-person ${className}`} width={ART} height={ART} aria-hidden="true" />
+}
+
+const drawGirl = (t: number, out: Uint8ClampedArray<ArrayBuffer>) => wearFrame(t, out)
+const drawHost = (t: number, out: Uint8ClampedArray<ArrayBuffer>) => tagFrame(t, out)
+const drawGuyBack = (_t: number, out: Uint8ClampedArray<ArrayBuffer>) => shotBackFrame(out)
+const drawGuyHead = (t: number, out: Uint8ClampedArray<ArrayBuffer>) => shotHeadFrame(t, out)
+/** How far the page has turned his head back, so the glass his arm holds goes to his lips wherever they are. */
+const guyHead = { tip: 0 }
+// On the page's own clock, so his arm, his head and the counter's tip all keep time.
+const drawGuyFront = (_t: number, out: Uint8ClampedArray<ArrayBuffer>) => shotFrontFrame(performance.now(), out, guyHead.tip)
+
+/**
+ * Swings the keychain: the whole thing from a pivot off the top of the page, and the screen on its
+ * ring a beat behind. A new slide gives it a nudge. Clipped into her hair it settles and only bobs as
+ * she does.
+ */
+function useSwing(wear: Wear, nudge: unknown) {
+  const hang = useRef<HTMLDivElement>(null)
+  const dangle = useRef<HTMLDivElement>(null)
+  const wearNow = useRef(wear)
+  const motion = useRef({ amp: 0, kick: 0, bump: 0, bob: 0, shot: 0 })
+  useEffect(() => {
+    wearNow.current = wear
+  }, [wear])
+  useEffect(() => {
+    motion.current.kick = 2.4
+  }, [nudge])
+  useEffect(() => {
+    if (reducedMotion() || typeof requestAnimationFrame !== 'function') return
+    let last: number | null = null
+    let frame = requestAnimationFrame(function step(now) {
+      frame = requestAnimationFrame(step)
+      const dt = last === null ? 0 : Math.min(0.1, (now - last) / 1000)
+      last = now
+      const m = motion.current
+      const hanging = wearNow.current === 'keychain'
+      const ease = (to: number, from: number, seconds: number) => from + (to - from) * (1 - Math.exp(-dt / seconds))
+      m.amp = ease(hanging ? 1.2 : 0, m.amp, hanging ? 1.4 : 0.3)
+      m.kick *= Math.exp(-dt / (hanging ? 1.8 : 0.2))
+      m.bump = ease(m.kick, m.bump, 0.35)
+      const shots = wearNow.current === 'shots'
+      m.bob = ease(hanging || shots ? 0 : 1, m.bob, 0.8)
+      m.shot = ease(shots ? 1 : 0, m.shot, 0.25)
+      const w = (now / 2700) * Math.PI * 2
+      const a = (m.amp + m.bump) * Math.sin(w)
+      const b = (m.amp + m.bump) * 1.7 * Math.sin(w - 0.9)
+      const y = m.bob * 2.5 * Math.sin(now / 520)
+      // His head goes back about his neck, and the counter on it with it.
+      const tip = m.shot * shotMotion(now).tip
+      guyHead.tip = tip
+      const el = hang.current
+      if (el) {
+        const half = el.offsetWidth / 2
+        const px = half + (SHOT_PIVOT.x + 0.5) * WEAR_SCALE - FRAME / 2
+        const py = (SHOT_PIVOT.y + 0.5) * WEAR_SCALE
+        el.style.transform =
+          `translateY(${y.toFixed(2)}px) translate(${half}px, -720px) rotate(${a.toFixed(3)}deg) translate(${-half}px, 720px)` +
+          ` translate(${px}px, ${py}px) rotate(${tip.toFixed(2)}deg) translate(${-px}px, ${-py}px)`
+      }
+      if (dangle.current) dangle.current.style.transform = `rotate(${b.toFixed(3)}deg)`
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [])
+  return { hang, dangle }
 }
 
 const THUMB_H = 116
@@ -324,8 +502,11 @@ export default function HomePage() {
   const slide = SLIDES[at]!
   const [sign, setSign] = useState<Size>(() => designSize((usable(readDraft()?.design) ?? newDesign(TALL)).orientation, TALL))
   const onSignSize = useCallback((next: Size) => setSign((now) => (now.width === next.width && now.height === next.height ? now : next)), [])
-  const size = sizeOf(slide.id, turn, sign)
+  const wear: Wear = WORN_AS[slide.id] ?? 'keychain'
+  // Worn, a picture, the callout and the shot counter lie on their sides (a sign has its own way).
+  const size = wear !== 'keychain' && slide.id !== 'text' ? turnedSize(TALL, 1) : sizeOf(slide.id, turn, sign)
   const wide = size.width > size.height
+  const { hang, dangle } = useSwing(wear, at)
 
   useEffect(() => {
     if (!playing) return
@@ -344,17 +525,31 @@ export default function HomePage() {
           </div>
 
           <div className="home-stage">
-            <div className="home-frame">
-              <a
-                className="home-screen"
-                data-wide={wide || undefined}
-                href={pathFor(slide.page)}
-                onClick={(event) => go(event, slide.page)}
-                aria-label={`${slide.name}: open its page`}
-                style={{ width: size.width, height: size.height }}
-              >
-                <SlideScreen key={`${slide.id}:${turn}`} id={slide.id} size={size} onSignSize={onSignSize} />
-              </a>
+            <div className="home-frame" data-wear={wear}>
+              <Person className="home-person--guy home-person--back" draw={drawGuyBack} every={1000} />
+              <div className="home-hang" ref={hang}>
+                <Person className="home-person--girl" draw={drawGirl} />
+                <Person className="home-person--host" draw={drawHost} />
+                <Person className="home-person--guy" draw={drawGuyHead} />
+                <Chain bottom={`calc(50% + ${(size.height + 14) / 2 + 22}px)`} />
+                <div className="home-wearable" style={{ transform: wear === 'keychain' ? undefined : wornTransform(wear, size) }}>
+                  <div className="home-dangle" ref={dangle}>
+                    <Ring />
+                    <span className="home-board" aria-hidden="true" />
+                    <a
+                      className="home-screen"
+                      data-wide={wide || undefined}
+                      href={pathFor(slide.page)}
+                      onClick={(event) => go(event, slide.page)}
+                      aria-label={`${slide.name}: open its page`}
+                      style={{ width: size.width, height: size.height }}
+                    >
+                      <SlideScreen key={`${slide.id}:${turn}`} id={slide.id} size={size} onSignSize={onSignSize} />
+                    </a>
+                  </div>
+                </div>
+              </div>
+              <Person className="home-person--guy home-person--front" draw={drawGuyFront} every={40} />
             </div>
             <div className="home-caption">
               <span>{slide.name}</span>

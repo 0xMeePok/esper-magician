@@ -103,6 +103,8 @@ describe('Home page', () => {
     )
     expect(container.querySelector('.home-card[href="/proximity"] .home-thumb__scene')?.getAttribute('width')).toBe('96')
     expect(container.querySelector('.home-card[href="/proximity"]')?.textContent).toContain('How near other linked Kybernetics are.')
+    // The Screens card shows the callout.
+    expect(container.querySelector('.home-card[href="/screens"] .home-thumb [role="img"]')?.getAttribute('aria-label')).toMatch(/^Callout/)
     expect(container.textContent).not.toMatch(/1\.9|inch|ESP32/)
     expect(container.querySelector('.home-card[href="/forehead"] .home-thumb__screen')?.getAttribute('style')).toContain('width: 218px')
 
@@ -134,6 +136,42 @@ describe('Home page', () => {
     expect(caption(container)).toEqual(['Forehead', 'on its side · 320 × 170'])
     expect(container.querySelector('.home-now')?.textContent).toBe('now showing: a word for your friends to describe')
     expect(container.querySelector('.home-screen')?.getAttribute('href')).toBe('/forehead')
+  })
+
+  it('hangs the screen off a keychain, or puts it on someone: hairclip, name tag, or shot counter', async () => {
+    const container = await mount()
+    const frame = container.querySelector('.home-frame')!
+    const wearable = () => container.querySelector<HTMLElement>('.home-wearable')!.style.transform
+    expect(frame.getAttribute('data-wear')).toBe('keychain')
+    expect(frame.querySelectorAll('.home-chain g').length).toBeGreaterThan(150)
+    expect(frame.querySelector('svg.home-ring')).not.toBeNull()
+    expect(frame.querySelector('canvas.home-person')?.getAttribute('width')).toBe('88')
+    expect(wearable()).toBe('')
+    expect(container.querySelector('.home-wear')).toBeNull()
+
+    // Pictures: on its side, clipped into her hair.
+    await click(chip(container, 'pictures'))
+    expect(frame.getAttribute('data-wear')).toBe('hairclip')
+    expect(caption(container)).toEqual(['Your picture', 'on its side · 320 × 170'])
+    expect(wearable()).toMatch(/^translate\(.+\) rotate\(-8deg\) scale\(0\.25\d\)$/)
+    // The sign too.
+    await click(chip(container, 'text'))
+    expect(frame.getAttribute('data-wear')).toBe('hairclip')
+    // The callout as a name tag on the host's chest, on its side.
+    await click(chip(container, 'callout'))
+    expect(frame.getAttribute('data-wear')).toBe('nametag')
+    expect(caption(container)).toEqual(['Callout', 'on its side · 320 × 170'])
+    expect(wearable()).toMatch(/rotate\(-3deg\) scale\(0\.28\d\)$/)
+    // The shot counter on the side of his head, on its side, as he knocks them back.
+    await click(chip(container, 'shots'))
+    expect(frame.getAttribute('data-wear')).toBe('shots')
+    expect(caption(container)).toEqual(['Shot counter', 'on its side · 320 × 170'])
+    expect(frame.querySelectorAll('canvas.home-person--guy')).toHaveLength(3)
+    // Everything else hangs.
+    for (const other of ['clock', 'forehead', 'bottle', 'proximity']) {
+      await click(chip(container, other))
+      expect(frame.getAttribute('data-wear')).toBe('keychain')
+    }
   })
 
   it('stays put when paused', async () => {

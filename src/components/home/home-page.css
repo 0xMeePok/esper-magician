@@ -76,7 +76,127 @@
     linear-gradient(var(--ink), var(--ink)) bottom right / var(--line) 14px no-repeat;
 }
 
+/* The screen hangs off a keychain from above the page, or is clipped into her hair (wearArt.ts). */
+.home-hang {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  /* Turned about the keychain's far end, off the top of the page, or his neck (HomePage.tsx). */
+  transform-origin: 0 0;
+}
+
+.home-person {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: 352px;
+  height: 352px;
+  margin-left: -176px;
+  image-rendering: pixelated;
+  opacity: 0;
+  transform: translateY(28px);
+  transition:
+    opacity 0.5s ease,
+    transform 0.8s cubic-bezier(0.2, 0.8, 0.2, 1);
+  pointer-events: none;
+}
+
+.home-frame[data-wear='hairclip'] .home-person--girl,
+.home-frame[data-wear='nametag'] .home-person--host,
+.home-frame[data-wear='shots'] .home-person--guy {
+  opacity: 1;
+  transform: none;
+  transition-delay: 0.15s;
+}
+
+/* His backdrop stays behind everything; his body, arm and glass come in front of his head. */
+.home-person--back {
+  z-index: 0;
+}
+
+.home-person--front {
+  z-index: 2;
+}
+
+.home-chain {
+  position: absolute;
+  left: 50%;
+  margin-left: -10px;
+  overflow: visible;
+  /* Soft, layered shadows, so the steel sits just off the page. */
+  filter: drop-shadow(3px 8px 6px rgb(40 50 90 / 18%)) drop-shadow(1px 1px 1px rgb(40 50 90 / 22%));
+  transition:
+    transform 0.9s cubic-bezier(0.5, 0, 0.75, 0),
+    opacity 0.9s steps(1, end),
+    bottom 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+  pointer-events: none;
+}
+
+.home-frame:not([data-wear='keychain']) .home-chain {
+  transform: translateY(-110%);
+  opacity: 0;
+}
+
+.home-frame[data-wear='keychain'] .home-chain {
+  transition:
+    transform 0.9s cubic-bezier(0.25, 1, 0.5, 1) 0.35s,
+    opacity 0s,
+    bottom 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.home-wearable {
+  position: relative;
+  z-index: 1;
+  transition: transform 0.95s cubic-bezier(0.65, -0.25, 0.3, 1.25);
+}
+
+.home-dangle {
+  position: relative;
+  /* Swings on its ring. */
+  transform-origin: 50% -26px;
+}
+
+/* The split ring, through a hole in the top of the bezel. */
+.home-ring {
+  position: absolute;
+  z-index: 1;
+  top: -30px;
+  left: 50%;
+  margin-left: -16px;
+  overflow: visible;
+  filter: drop-shadow(2px 5px 4px rgb(40 50 90 / 20%)) drop-shadow(1px 1px 1px rgb(40 50 90 / 25%));
+  transition: opacity 0.3s ease;
+}
+
+.home-frame:not([data-wear='keychain']) .home-ring {
+  opacity: 0;
+}
+
+/* The perfboard the screen is soldered to: a margin of it all the way round, holes and copper pads
+   in a grid. */
+.home-board {
+  position: absolute;
+  z-index: -1;
+  inset: -26px;
+  border: 6px solid #111111;
+  border-radius: 10px;
+  background:
+    radial-gradient(circle, #3b2a14 0 2px, #c8873e 2px 4px, transparent 4.5px) 0 0 / 13px 13px,
+    linear-gradient(135deg, #e2c58c, #c9a768);
+  box-shadow: var(--shadow);
+  opacity: 0;
+  transition: opacity 0.3s ease;
+}
+
+.home-frame:not([data-wear='keychain']) .home-board {
+  opacity: 1;
+  transition-delay: 0.6s;
+}
+
 .home-screen {
+  position: relative;
   box-sizing: content-box;
   display: block;
   overflow: hidden;
@@ -113,8 +233,13 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .home-screen {
-    transition: none;
+  .home-screen,
+  .home-person,
+  .home-chain,
+  .home-wearable,
+  .home-ring,
+  .home-board {
+    transition: none !important;
   }
 }
 
