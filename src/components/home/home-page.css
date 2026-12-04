@@ -1,0 +1,266 @@
+.home-main {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 48px;
+  padding: 24px var(--space-page-narrow) 48px;
+}
+
+/* The hello on the left, the screen in the middle, the promise on the right. */
+.home-hero {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+  padding-block: 24px 16px;
+}
+
+.home-hero__lead,
+.home-hero__tail {
+  flex: 1 1 260px;
+  max-width: 340px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.home-hello {
+  font-family: var(--font-mono);
+  font-size: 17px;
+}
+
+.home-hero h1 {
+  font-size: clamp(34px, 4vw, 44px);
+  line-height: 1.04;
+  letter-spacing: -1.8px;
+  font-weight: 500;
+}
+
+.home-benefits {
+  font-family: var(--font-serif);
+  font-size: clamp(40px, 4.4vw, 52px);
+  line-height: 1;
+}
+
+.home-now {
+  font-family: var(--font-mono);
+  font-size: 14px;
+  line-height: 21px;
+}
+
+.home-stage {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+/* Corner brackets round the screen, as round the pictures on ashleychung.xyz. */
+.home-frame {
+  position: relative;
+  width: 352px;
+  height: 352px;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background:
+    linear-gradient(var(--ink), var(--ink)) top left / 14px var(--line) no-repeat,
+    linear-gradient(var(--ink), var(--ink)) top left / var(--line) 14px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) top right / 14px var(--line) no-repeat,
+    linear-gradient(var(--ink), var(--ink)) top right / var(--line) 14px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) bottom left / 14px var(--line) no-repeat,
+    linear-gradient(var(--ink), var(--ink)) bottom left / var(--line) 14px no-repeat,
+    linear-gradient(var(--ink), var(--ink)) bottom right / 14px var(--line) no-repeat,
+    linear-gradient(var(--ink), var(--ink)) bottom right / var(--line) 14px no-repeat;
+}
+
+.home-screen {
+  box-sizing: content-box;
+  display: block;
+  overflow: hidden;
+  border: 7px solid #111111;
+  background: #000000;
+  box-shadow: var(--shadow);
+  transition:
+    width 0.45s cubic-bezier(0.2, 0.8, 0.2, 1),
+    height 0.45s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.home-screen canvas,
+.home-screen img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  image-rendering: pixelated;
+}
+
+.home-screen__empty {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  border: 2px dashed #57554f;
+  color: #d8d5cc;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  text-transform: uppercase;
+  letter-spacing: 1.4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .home-screen {
+    transition: none;
+  }
+}
+
+.home-caption {
+  width: 352px;
+  max-width: calc(100vw - 32px);
+  display: flex;
+  justify-content: space-between;
+  font-size: 11px;
+  letter-spacing: 1.4px;
+}
+
+.home-controls {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  max-width: 440px;
+}
+
+.home-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.home-chip {
+  border: var(--line) solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  font: 12px/16px var(--font-mono);
+  padding: 3px 8px;
+  cursor: pointer;
+}
+
+.home-chip:hover {
+  background: var(--acid);
+  color: #111111;
+}
+
+.home-chip[aria-pressed='true'],
+.home-chip[aria-pressed='true']:hover {
+  background: var(--ink);
+  color: var(--paper);
+}
+
+.home-chip--pause,
+.home-chip--pause[aria-pressed='true'] {
+  min-width: 52px;
+  background: var(--paper);
+  color: var(--ink);
+}
+
+.home-section {
+  width: 100%;
+  max-width: 1120px;
+  margin-inline: auto;
+}
+
+.home-section__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  padding-bottom: 12px;
+  border-bottom: var(--line) solid var(--ink);
+}
+
+.home-section h2 {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-weight: 400;
+  font-size: clamp(40px, 5vw, 52px);
+  line-height: 1;
+}
+
+.home-cards {
+  list-style: none;
+  margin: 0;
+  padding: 28px 0 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 24px;
+}
+
+.home-card {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 16px 18px;
+  border: var(--line) solid var(--ink);
+  background: var(--paper);
+  color: var(--ink);
+  text-decoration: none;
+  transition:
+    transform 0.12s,
+    box-shadow 0.12s;
+}
+
+.home-card:hover {
+  transform: translate(-3px, -3px);
+  box-shadow: var(--shadow);
+}
+
+.home-card__tag {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 1.4px;
+  text-transform: uppercase;
+}
+
+.home-card__tag::before {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border: 1px solid #111111;
+  background: var(--orange);
+}
+
+.home-card[data-tag='Play'] .home-card__tag::before {
+  background: var(--acid);
+}
+
+.home-card[data-tag='Link'] .home-card__tag::before {
+  background: var(--sky);
+}
+
+.home-card__title {
+  font-family: var(--font-serif);
+  font-style: italic;
+  font-size: 30px;
+  line-height: 1;
+}
+
+.home-card__body {
+  font-size: 15px;
+  line-height: 22px;
+  color: var(--muted);
+}
+
+@media (min-width: 1024px) {
+  .home-main {
+    padding-inline: var(--page-inline-desktop);
+  }
+}

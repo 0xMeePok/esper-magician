@@ -2,7 +2,8 @@ import { useCallback, useEffect, useState } from 'react'
 
 /** The site's pages, each at its own address. */
 export const PAGES = [
-  { id: 'pictures', path: '/', label: 'Pictures' },
+  { id: 'home', path: '/', label: 'Home' },
+  { id: 'pictures', path: '/pictures', label: 'Pictures' },
   { id: 'screens', path: '/screens', label: 'Screens' },
   { id: 'text', path: '/text', label: 'Text' },
   { id: 'shots', path: '/shots', label: 'Shots' },
@@ -13,9 +14,27 @@ export const PAGES = [
 
 export type PageId = (typeof PAGES)[number]['id']
 
+/** The dock's four sections, as on ashleychung.xyz; each page belongs to one. */
+export const SECTIONS = [
+  { id: 'index', label: 'index', title: 'Home', pages: ['home'] },
+  { id: 'show', label: 'show', title: 'Show', pages: ['pictures', 'screens', 'text'] },
+  { id: 'play', label: 'play', title: 'Play', pages: ['shots', 'forehead'] },
+  { id: 'link', label: 'link', title: 'Link', pages: ['boards', 'proximity'] },
+] as const satisfies readonly { id: string; label: string; title: string; pages: readonly PageId[] }[]
+
+export type Section = (typeof SECTIONS)[number]
+
+export function sectionOf(id: PageId): Section {
+  return SECTIONS.find((section) => (section.pages as readonly PageId[]).includes(id)) ?? SECTIONS[0]
+}
+
+export function labelOf(id: PageId): string {
+  return PAGES.find((page) => page.id === id)?.label ?? ''
+}
+
 export function pageFromPath(pathname: string): PageId {
   const path = pathname.replace(/\/+$/, '') || '/'
-  return PAGES.find((page) => page.path === path)?.id ?? 'pictures'
+  return PAGES.find((page) => page.path === path)?.id ?? 'home'
 }
 
 export function pathFor(id: PageId): string {
@@ -35,7 +54,7 @@ export function navigate(id: PageId) {
 /** The page the address shows; follows back and forward. */
 export function usePage(): PageId {
   // Rendered with no browser (as some tests do): the first page.
-  const read = useCallback(() => (typeof window === 'undefined' ? 'pictures' : pageFromPath(window.location.pathname)), [])
+  const read = useCallback(() => (typeof window === 'undefined' ? 'home' : pageFromPath(window.location.pathname)), [])
   const [page, setPage] = useState(read)
   useEffect(() => {
     const update = () => setPage(read())

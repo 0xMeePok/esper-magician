@@ -1,8 +1,17 @@
-# ESPER-MAGICIAN
+# Kybernetics
+
+(The repository and the screen's firmware keep the older name, ESPER-MAGICIAN.)
 
 A free, open-source site that previews pictures and examples on a small color screen, and puts them on it with one click:
 
 - 1.9-inch ST7789, 170×320, on an ESP32 DevKit (ESP32-WROOM-32E, 4 MB flash)
+
+The site follows the design of ashleychung.xyz: paper with a graph-paper grid, ink lines, DM Sans, DM Mono and Instrument Serif, and a dark mode. A dock along the bottom has four sections, and each page's other pages are tabs under its title:
+
+- **index**: the home page. Its screen plays everything the screen can do, one after another, each drawn by the same code as its page: the clock at your time, your newest upload, your sign, your callout, your shot count and drink, a round of Forehead, and Proximity.
+- **show**: Pictures (`/pictures`), Screens (`/screens`) and Text (`/text`).
+- **play**: Shots (`/shots`) and Forehead (`/forehead`).
+- **link**: Boards (`/boards`) and Proximity (`/proximity`).
 
 In the browser you can:
 
@@ -12,7 +21,7 @@ In the browser you can:
 - Crop and rotate an upload. The original file is kept; the crop is saved as settings, and GIFs keep playing.
 - If an upload is too big for the screen's picture space (2.18 MB, see `firmware/partitions.media.csv`), pick Light, Balanced or Strong compression and preview the result on the screen. Pictures use MozJPEG (via jSquash) and GIFs use gifuct-js + gifenc, all in a Web Worker in the browser.
 - Click **Put it on my screen** (ASH-19). The screen draws the Digital clock itself (`firmware/main/clock_core.c`, previewed pixel for pixel by `src/clock/clockCore.ts`). It has no clock that survives a power cut and Wi-Fi is off, so it asks for the time over USB and the site answers from any page while connected; after a power cut it shows dashes until it's told again.
-- On the **Text** page (navbar at the top), make a sign like an LED scroller: text in Plain, Neon or LED looks, nine kinds of lettering, any colour and size, placed and sized by dragging, turned to any angle, still, blinking or scrolling in any direction at the speed you pick, with pictures or a moving GIF behind. The screen can stand upright, sideways or upside down, and each design sets how bright the screen is. Layers always stay on the screen, so none can be lost off an edge. Designs are saved in this browser (IndexedDB) to open and change later, and sent to the screen like pictures.
+- On the **Text** page (under show in the dock), make a sign like an LED scroller: text in Plain, Neon or LED looks, nine kinds of lettering, any colour and size, placed and sized by dragging, turned to any angle, still, blinking or scrolling in any direction at the speed you pick, with pictures or a moving GIF behind. The screen can stand upright, sideways or upside down, and each design sets how bright the screen is. Layers always stay on the screen, so none can be lost off an edge. Designs are saved in this browser (IndexedDB) to open and change later, and sent to the screen like pictures.
 
 - On the **Shots** page, a shot counter: a pixel-art drink and the count over a glass of it that sloshes, crashes against a wall on every tip of the screen's tilt switch and splashes. A new count flashes bold. From 3 the screen starts to look groggy, stronger from 6 and the most from 8 (sway, bobbing, double vision, colours splitting, dark edges). Pour beer, tequila (clear), cognac or a blue cocktail, each with its own glass, and stand the screen upright, sideways (a wide glass, drink and count side by side) or upside down. The page plays it as the screen will, sets or resets the count (up to 999), and with the screen plugged in and connected over USB, changes to the count, drink and way up reach the screen at once and the screen's tips show up on the page.
 

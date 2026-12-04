@@ -7,5 +7,7 @@ export default defineConfig({
     environment: 'node',
     include: ['src/**/*.test.ts', 'src/**/*.test.tsx'],
     css: true,
+    // Tests that mount the whole site start on the Pictures page, as they did before Home took '/'.
+    setupFiles: ['./src/testSetup.ts'],
   },
 })

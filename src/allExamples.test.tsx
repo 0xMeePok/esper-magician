@@ -44,7 +44,7 @@ afterEach(() => {
   vi.useRealTimers()
   vi.unstubAllGlobals()
   vi.restoreAllMocks()
-  window.history.replaceState(null, '', '/')
+  window.history.replaceState(null, '', '/pictures')
 })
 
 async function mountApp() {

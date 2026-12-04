@@ -24,7 +24,7 @@ afterEach(() => {
     act(() => root?.unmount())
     root = null
   }
-  window.history.replaceState(null, '', '/')
+  window.history.replaceState(null, '', '/pictures')
   vi.unstubAllGlobals()
 })
 
@@ -75,27 +75,43 @@ function layerNames(container: ParentNode) {
 describe('navbar', () => {
   it('moves between the pages and marks where you are', async () => {
     const container = await mount()
-    const links = [...container.querySelectorAll<HTMLAnchorElement>('.site-nav a')]
-    expect(links.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
-      ['Pictures', '/'],
-      ['Screens', '/screens'],
-      ['Text', '/text'],
-      ['Shots', '/shots'],
-      ['Forehead', '/forehead'],
-      ['Boards', '/boards'],
-      ['Proximity', '/proximity'],
+    const dock = [...container.querySelectorAll<HTMLAnchorElement>('.dock a')]
+    expect(dock.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['index', '/'],
+      ['show', '/pictures'],
+      ['play', '/shots'],
+      ['link', '/boards'],
     ])
-    expect(container.querySelector('[aria-current="page"]')?.textContent).toBe('Text')
+    expect(container.querySelector('.dock [aria-current="page"]')?.textContent).toBe('show')
+    const tabs = [...container.querySelectorAll<HTMLAnchorElement>('.subtabs a')]
+    expect(tabs.map((link) => [link.textContent, link.getAttribute('href')])).toEqual([
+      ['pictures', '/pictures'],
+      ['screens', '/screens'],
+      ['text', '/text'],
+    ])
+    expect(container.querySelector('.subtabs [aria-current="page"]')?.textContent).toBe('text')
+    expect(container.querySelector('h1')?.textContent).toBe('Text')
     expect(container.textContent).toContain('My designs')
 
-    await click(links[0]!)
-    expect(window.location.pathname).toBe('/')
-    expect(container.querySelector('[aria-current="page"]')?.textContent).toBe('Pictures')
+    await click(tabs[0]!)
+    expect(window.location.pathname).toBe('/pictures')
+    expect(container.querySelector('.subtabs [aria-current="page"]')?.textContent).toBe('pictures')
     expect(container.textContent).toContain('See how your own pictures and GIFs will look on your screen.')
     expect(container.textContent).not.toContain('My designs')
 
+    await click(container.querySelector<HTMLAnchorElement>('.dock a[href="/shots"]')!)
+    expect(window.location.pathname).toBe('/shots')
+    expect(container.querySelector('.dock [aria-current="page"]')?.textContent).toBe('play')
+    expect(container.querySelector('.subtabs [aria-current="page"]')?.textContent).toBe('shots')
+
+    await click(container.querySelector<HTMLAnchorElement>('.brand')!)
+    expect(window.location.pathname).toBe('/')
+    expect(container.querySelector('.dock [aria-current="page"]')?.textContent).toBe('index')
+    expect(container.querySelector('h1')?.textContent).toBe('make this keychain an accessory that')
+    expect(container.querySelector('.subtabs')).toBeNull()
+
     await act(async () => {
-      window.history.back()
+      window.history.go(-3)
     })
     await settle()
     expect(window.location.pathname).toBe('/text')

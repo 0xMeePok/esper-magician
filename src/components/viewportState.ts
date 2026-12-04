@@ -26,11 +26,11 @@ export const ERROR_EXAMPLE_FAILED =
 export const viewportColors = {
   emptyFill: '#2A2A2A',
   bezel: '#1A1A1A',
-  helper: '#4A4A4A',
-  errorBg: '#FFF1F2',
+  helper: '#57554F',
+  errorBg: '#FBE3E6',
   errorText: '#9F1239',
   inViewportText: '#EEEEEE',
-  focus: '#0F766E',
+  focus: '#111111',
 } as const
 
 export const emptyViewportState = { status: 'empty' } as const

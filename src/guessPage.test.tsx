@@ -49,7 +49,7 @@ afterEach(() => {
     act(() => root?.unmount())
     root = null
   }
-  window.history.replaceState(null, '', '/')
+  window.history.replaceState(null, '', '/pictures')
   setFlashDriver()
 })
 
@@ -96,7 +96,8 @@ const checkbox = (name: string) =>
 describe('Forehead page', () => {
   it('is in the navbar, with the three decks that come with it and a preview of the game', async () => {
     await mount()
-    const link = [...document.querySelectorAll<HTMLAnchorElement>('.site-nav a')].find((item) => item.textContent === 'Forehead')
+    const link = [...document.querySelectorAll<HTMLAnchorElement>('.subtabs a')].find((item) => item.textContent === 'forehead')
+    expect(document.querySelector('.dock [aria-current="page"]')?.textContent).toBe('play')
     expect(link?.getAttribute('aria-current')).toBe('page')
     expect(deckNames()).toEqual(['Animals', 'Food & Drink', 'Actions'])
     expect(document.querySelector('canvas.guess-preview__canvas')).not.toBeNull()

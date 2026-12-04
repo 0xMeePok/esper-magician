@@ -90,7 +90,7 @@
   width: 9ch;
   min-width: 0;
   padding: 8px 10px;
-  border: 1px solid var(--color-line);
+  border: var(--line) solid var(--color-line);
   border-radius: var(--radius-control);
   background: var(--color-surface);
   color: var(--color-ink);
@@ -163,7 +163,7 @@
   flex-direction: column;
   gap: 4px;
   padding: 8px;
-  border: 1px solid var(--color-line);
+  border: var(--line) solid var(--color-line);
   border-radius: var(--radius-control);
   background: var(--color-surface);
   cursor: pointer;
@@ -191,7 +191,7 @@
   width: 100%;
   height: auto;
   aspect-ratio: 48 / 36;
-  border-radius: 4px;
+  border-radius: 0;
   image-rendering: pixelated;
 }
 
