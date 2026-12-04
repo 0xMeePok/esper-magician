@@ -85,9 +85,11 @@ export const FLASH_COPY = {
   screenInUse: 'Wi-Fi sends go to this screen.',
   sendTo: 'Send to',
   sendToThis: 'This board (USB)',
-  sendToAll: 'Every linked board',
+  sendToOff: 'not answering last time',
   sendLinked: (name: string) => `Send to ${name}`,
   linkedHelper: 'Goes by radio through the board plugged in over USB, so keep that one plugged in.',
+  linkedSelfHelper: 'The others get it by radio through the board plugged in over USB, then that board gets it too.',
+  doneBoth: 'Done. This board and the others are showing it now.',
   sendingLinked: (name: string) => `Sending to ${name} by radio…`,
   doneLinked: 'Done. Sent by radio through the board plugged in.',
 } as const

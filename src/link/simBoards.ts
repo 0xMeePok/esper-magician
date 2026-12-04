@@ -11,11 +11,20 @@ const firmware = join(process.cwd(), 'firmware')
 export const hasCompiler = spawnSync('cc', ['--version']).status === 0
 export const work = mkdtempSync(join(tmpdir(), 'esper-link-sim-'))
 const sim = join(work, 'link_sim')
+const simC3 = join(work, 'link_sim_c3')
 
-/** Builds the simulator once: call from beforeAll. */
+type BoardOptions = { rssi?: number; image?: string; c3?: boolean }
+
+/** Builds the simulator once, as a DevKit and as a C3 Super Mini: call from beforeAll. */
 export function buildSim() {
   if (!hasCompiler) return
+  compile(sim, [])
+  compile(simC3, ['-DCONFIG_ESPER_BOARD_C3_MINI=1'])
+}
+
+function compile(out: string, defines: string[]) {
   execFileSync('cc', [
+    ...defines,
     '-std=gnu11',
     '-O1',
     '-Wall',
@@ -33,7 +42,7 @@ export function buildSim() {
     join(firmware, 'main/media_format.c'),
     '-lpthread',
     '-o',
-    sim,
+    out,
   ])
 }
 
@@ -49,9 +58,9 @@ export class Board implements HubPort {
   readonly tap: string
   readonly index: number
   readonly base: number
-  readonly options: { rssi?: number; image?: string }
+  readonly options: BoardOptions
 
-  constructor(index: number, base: number, options: { rssi?: number; image?: string } = {}) {
+  constructor(index: number, base: number, options: BoardOptions = {}) {
     this.index = index
     this.base = base
     this.options = options
@@ -65,7 +74,7 @@ export class Board implements HubPort {
   private start(nvs: string) {
     const args = ['--mac', this.mac, '--base', String(this.base), '--rssi', String(this.options.rssi ?? -30), '--nvs', nvs, '--tap', this.tap]
     if (this.options.image) args.push('--image', this.options.image)
-    const child = spawn(sim, args)
+    const child = spawn(this.options.c3 ? simC3 : sim, args)
     child.stdout.setEncoding('utf8')
     child.stdout.on('data', (chunk: string) => {
       this.pending += chunk
@@ -147,7 +156,7 @@ let boards: Board[] = []
 let nextBase = 40000 + Math.floor(Math.random() * 1200) * 16
 
 /** A hub and boards on their own set of ports. */
-export async function air(...specs: Array<{ rssi?: number; image?: string }>): Promise<Board[]> {
+export async function air(...specs: BoardOptions[]): Promise<Board[]> {
   const base = (nextBase += 16)
   const made = specs.map((spec, i) => new Board(i + 1, base, spec))
   boards.push(...made)
@@ -157,7 +166,7 @@ export async function air(...specs: Array<{ rssi?: number; image?: string }>): P
 
 
 /** Another board on the same ports as `like`, started now (stopped with the rest). */
-export async function another(index: number, like: Board, options: { rssi?: number; image?: string } = {}): Promise<Board> {
+export async function another(index: number, like: Board, options: BoardOptions = {}): Promise<Board> {
   const board = new Board(index, like.base, options)
   boards.push(board)
   await board.waitFor(/SIM ready/, 5000, true)

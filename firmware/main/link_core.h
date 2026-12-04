@@ -46,8 +46,8 @@
 #define LINK_TEXT_MAX 96 // a command or note line
 
 typedef enum {
-    LINK_OFFER = 1, // hub -> anyone, while adding: pub[32] name[24]. Not signed.
-    LINK_ACCEPT,    // child -> hub: pub[32] board[12] version[12] w(2) h(2); nonce = the child's
+    LINK_OFFER = 1, // hub -> anyone, while adding: pub[32] name[24] antenna(1). Not signed.
+    LINK_ACCEPT,    // child -> hub: pub[32] board[12] version[12] w(2) h(2) antenna(1); nonce = the child's
     LINK_BOUND,     // hub -> child: name[24]; seq 1. Adding is done.
     LINK_PING,      // hub -> child: empty; nonce = a fresh random one of the hub's
     LINK_STATUS,    // child -> hub: see link_status_t; nonce = the ping's
@@ -61,8 +61,8 @@ typedef enum {
     LINK_TIME,      // hub -> child: epoch_ms(8) offset_min(2, signed)
     LINK_NOTE,      // child -> hub: a line for the website, such as "shots: count 4"
     // Proximity between paired boards (near.c):
-    LINK_PAIR,        // a board pairing -> anyone: pub[32] name[24]. Not signed.
-    LINK_PAIR_ACCEPT, // -> the board pairing: pub[32] name[24]; nonce = the sender's
+    LINK_PAIR,        // a board pairing -> anyone: pub[32] name[24] antenna(1). Not signed.
+    LINK_PAIR_ACCEPT, // -> the board pairing: pub[32] name[24] antenna(1); nonce = the sender's
     LINK_PAIR_DONE,   // the board pairing -> it: name[24]; seq 1. They're paired.
     LINK_PRESENCE,    // a paired board -> anyone, every second: "I'm here, and this is how
                       // well I hear each of my boards". Signed for each of them in turn

@@ -45,6 +45,7 @@ typedef struct {
     uint32_t nonce, seq;
     near_zone_t zone;
     int cm;
+    int antenna;     // dB its antenna is weaker than a DevKit's, as it says (BOARD_ANTENNA_DB)
 } friend_state_t;
 
 static SemaphoreHandle_t s_lock;
@@ -157,7 +158,8 @@ static void update(int i, int64_t now)
         st->theirs = 0;
     } else {
         int theirs = now - st->theirs_us <= THEIRS_US ? st->theirs : 0;
-        int ref = s_friends[i].ref ? s_friends[i].ref : NEAR_DEFAULT_REF;
+        // Until the pair is calibrated, a weak antenna at either end makes 1 m read weaker.
+        int ref = s_friends[i].ref ? s_friends[i].ref : near_default_ref(link_radio_antenna_db(), st->antenna);
         st->cm = near_distance_cm(ref, near_shared(st->q, theirs));
         st->zone = near_zone_for(st->cm, st->zone);
     }
@@ -201,10 +203,12 @@ static void on_offer(const uint8_t mac[LINK_MAC_LEN], int rssi, const link_frame
     char name[NEAR_NAME_LEN + 1];
     link_get_text(f->payload + LINK_PUB_LEN, NEAR_NAME_LEN - 1, name);
     int64_t now = esp_timer_get_time();
-    if (rssi < LINK_NEAR_RSSI) {
+    int near = link_near_rssi(f, LINK_PUB_LEN + NEAR_NAME_LEN);
+    if (rssi < near) {
         if (now - s_far_logged_us > 3000000) {
             s_far_logged_us = now;
-            ESP_LOGI(TAG, "%s wants to pair (heard at %d dBm): hold this board right next to it", name, rssi);
+            ESP_LOGI(TAG, "%s wants to pair (heard at %d dBm, needs %d): hold this board right next to it", name, rssi,
+                     near);
         }
         return;
     }
@@ -241,7 +245,7 @@ static void on_offer(const uint8_t mac[LINK_MAC_LEN], int rssi, const link_frame
     if (ok) {
         link_derive_key(secret, mac, link_radio_mac(), f->payload, k.pub, s_join.key);
     }
-    uint8_t p[LINK_PUB_LEN + NEAR_NAME_LEN];
+    uint8_t p[LINK_PUB_LEN + NEAR_NAME_LEN + 1];
     memcpy(p, k.pub, LINK_PUB_LEN);
     link_keypair_drop(&k);
     memset(secret, 0, sizeof(secret));
@@ -249,6 +253,7 @@ static void on_offer(const uint8_t mac[LINK_MAC_LEN], int rssi, const link_frame
         return;
     }
     link_put_text(p + LINK_PUB_LEN, NEAR_NAME_LEN, s_name);
+    p[LINK_PUB_LEN + NEAR_NAME_LEN] = link_radio_antenna_db();
     s_join.active = true;
     memcpy(s_join.mac, mac, LINK_MAC_LEN);
     memcpy(s_join.name, name, NEAR_NAME_LEN);
@@ -263,7 +268,16 @@ static void on_offer(const uint8_t mac[LINK_MAC_LEN], int rssi, const link_frame
 static void on_accept(const uint8_t mac[LINK_MAC_LEN], int rssi, const uint8_t *data, size_t len,
                       const link_frame_t *f)
 {
-    if (!s_pair.active || rssi < LINK_NEAR_RSSI - 10 || f->payload_len < LINK_PUB_LEN + NEAR_NAME_LEN) {
+    if (!s_pair.active || f->payload_len < LINK_PUB_LEN + NEAR_NAME_LEN) {
+        return;
+    }
+    int near = link_near_rssi(f, LINK_PUB_LEN + NEAR_NAME_LEN) - 10;
+    if (rssi < near) {
+        int64_t now = esp_timer_get_time();
+        if (now - s_far_logged_us > 3000000) {
+            s_far_logged_us = now;
+            ESP_LOGI(TAG, "a board answered (heard at %d dBm, needs %d): hold it right next to this one", rssi, near);
+        }
         return;
     }
     uint8_t secret[32], key[LINK_KEY_LEN];
@@ -314,7 +328,8 @@ static void on_done(const uint8_t mac[LINK_MAC_LEN], const uint8_t *data, size_t
 
 // ---- Presence ----
 
-// "I'm here": this board's name, then for each paired board how strongly this
+// "I'm here": this board's name (its field's last byte, always NUL for a name,
+// carries this board's antenna allowance), then for each paired board how strongly this
 // one hears it and the pair's calibration, then a tag for each of them, made
 // with the key that pair shares, over everything before the tags.
 static void beacon(int64_t now)
@@ -328,6 +343,7 @@ static void beacon(int64_t now)
     uint8_t p[1 + NEAR_NAME_LEN + NEAR_MAX * ENTRY_LEN];
     p[0] = (uint8_t)n;
     link_put_text(p + 1, NEAR_NAME_LEN, s_name);
+    p[NEAR_NAME_LEN] = link_radio_antenna_db();
     for (int i = 0; i < n; i++) {
         uint8_t *e = p + 1 + NEAR_NAME_LEN + i * ENTRY_LEN;
         memcpy(e, s_friends[i].mac, LINK_MAC_LEN);
@@ -399,6 +415,7 @@ static void on_presence(const uint8_t mac[LINK_MAC_LEN], int rssi, const uint8_t
     if (changed) {
         save();
     }
+    st->antenna = f->payload[NEAR_NAME_LEN] > 40 ? 40 : f->payload[NEAR_NAME_LEN]; // 0 from older firmware
     st->q = near_smooth(st->q, rssi);
     st->theirs = (int8_t)e[6];
     st->theirs_us = now;
@@ -448,9 +465,10 @@ void near_tick(void)
             stop_pairing();
         } else if (now - s_pair.offered_us >= OFFER_EVERY_MS * 1000) {
             s_pair.offered_us = now;
-            uint8_t p[LINK_PUB_LEN + NEAR_NAME_LEN];
+            uint8_t p[LINK_PUB_LEN + NEAR_NAME_LEN + 1];
             memcpy(p, s_pair.keys.pub, LINK_PUB_LEN);
             link_put_text(p + LINK_PUB_LEN, NEAR_NAME_LEN, s_name);
+            p[LINK_PUB_LEN + NEAR_NAME_LEN] = link_radio_antenna_db();
             link_radio_send(BROADCAST, NULL, LINK_PAIR, 0, link_radio_nonce(), p, sizeof(p));
         }
     }

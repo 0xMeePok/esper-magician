@@ -10,8 +10,8 @@
 #include "driver/spi_master.h"
 #include "esp_lcd_panel_vendor.h" // esp_lcd_new_panel_st7789, built into ESP-IDF
 
-#if CONFIG_ESPER_BOARD_C3_SUPERMINI
-#define BOARD_ID            "c3-supermini"
+#if CONFIG_ESPER_BOARD_C3_MINI
+#define BOARD_ID            "c3-mini"
 #define BOARD_NAME          "1.9-inch ST7789 on an ESP32-C3 Super Mini"
 #elif CONFIG_ESPER_BOARD_DEVKIT_30
 #define BOARD_ID            "devkit-30"
@@ -21,7 +21,7 @@
 #define BOARD_NAME          "1.9-inch ST7789 on an ESP32 DevKit 38-pin"
 #endif
 
-#if CONFIG_ESPER_BOARD_C3_SUPERMINI
+#if CONFIG_ESPER_BOARD_C3_MINI
 // On a half breadboard the screen takes the C3's top row (GPIO 21 to 5), next
 // to its pins, and the gyro board takes GPIO 0 and 1 on the bottom row. GPIO 2,
 // 8 and 9 are boot pins (8 is the blue LED, 9 the BOOT button), so they stay
@@ -37,7 +37,14 @@
 #define BOARD_LCD_PIN_BL    GPIO_NUM_5  // screen BLK, high = on
 #define BOARD_PIN_IMU_SDA   GPIO_NUM_1
 #define BOARD_PIN_IMU_SCL   GPIO_NUM_0
+// The Super Mini's little antenna sends and hears about 20 dB weaker than a
+// DevKit's: held right next to a DevKit it heard it at -60 dBm, not -40.
+#define BOARD_ANTENNA_DB    20
+// And sending at full power its antenna garbles the signal, so other boards
+// hear nothing at all: 8.5 dBm (in quarter dBm) is the usual cure.
+#define BOARD_RADIO_MAX_TX_QDBM 34
 #else
+#define BOARD_ANTENNA_DB    0   // the DevKits' antennas, which LINK_NEAR_RSSI is set for
 #define BOARD_LCD_SPI_HOST  SPI3_HOST   // "VSPI"; GPIO 18 and 23 are its own fast pins
 #define BOARD_LCD_PIN_SCLK  GPIO_NUM_18 // screen SCL
 #define BOARD_LCD_PIN_MOSI  GPIO_NUM_23 // screen SDA

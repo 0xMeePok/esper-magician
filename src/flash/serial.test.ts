@@ -101,11 +101,11 @@ describe('checkBoardLog', () => {
   })
 
   it('reads a C3 Super Mini build, and flags it on a DevKit', () => {
-    const line = board('I (290) esper: board c3-supermini: 1.9-inch ST7789 on an ESP32-C3 Super Mini, BLK GPIO 5')
-    const built = (expected: 'c3-supermini' | 'devkit-30') =>
+    const line = board('I (290) esper: board c3-mini: 1.9-inch ST7789 on an ESP32-C3 Super Mini, BLK GPIO 5')
+    const built = (expected: 'c3-mini' | 'devkit-30') =>
       checkBoardLog([line], { board: expected } as Parameters<typeof checkBoardLog>[1]).find((check) => check.id === 'board')
-    expect(built('c3-supermini')).toMatchObject({ status: 'ok', detail: 'c3-supermini: backlight on GPIO 5' })
-    expect(built('devkit-30')).toMatchObject({ status: 'bad', label: 'Built for c3-supermini, not devkit-30' })
+    expect(built('c3-mini')).toMatchObject({ status: 'ok', detail: 'c3-mini: backlight on GPIO 5' })
+    expect(built('devkit-30')).toMatchObject({ status: 'bad', label: 'Built for c3-mini, not devkit-30' })
   })
 
   it('compares the CRC with what was sent', () => {

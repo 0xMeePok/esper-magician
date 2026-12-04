@@ -258,7 +258,7 @@ export default function BoardsPage() {
   }
 
   function sendTo(child: LinkedBoard) {
-    setSendTarget(child.mac)
+    setSendTarget([child.mac])
     navigate('pictures')
   }
 

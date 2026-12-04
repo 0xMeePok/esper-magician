@@ -17,7 +17,7 @@ export const boards = [
     detail: 'CH340C USB chip. Screen BLK on GPIO 17, gyro board on GPIO 5 and 15.',
   },
   {
-    id: 'c3-supermini',
+    id: 'c3-mini',
     title: 'ESP32-C3 Super Mini',
     detail: 'Its own USB, no USB chip. Screen BLK on GPIO 5, gyro board on GPIO 0 and 1.',
   },

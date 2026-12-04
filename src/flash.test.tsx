@@ -456,13 +456,13 @@ describe('put it on my screen (ASH-19)', () => {
     setFlashDriver(fakeDriver())
     const container = await mount()
     await upload(container)
-    const c3 = container.querySelector('input[name="esper-board"][value="c3-supermini"]')
+    const c3 = container.querySelector('input[name="esper-board"][value="c3-mini"]')
     expect(c3?.closest('label')?.textContent).toContain('ESP32-C3 Super Mini')
     await click(c3)
-    expect(localStorage.getItem(BOARD_STORAGE_KEY)).toBe('c3-supermini')
+    expect(localStorage.getItem(BOARD_STORAGE_KEY)).toBe('c3-mini')
     await click(usbButton())
     await settle(60)
-    expect(calls.loadFirmware).toEqual([['c3-supermini']])
+    expect(calls.loadFirmware).toEqual([['c3-mini']])
   })
 
   it("says so when the browser can't show the list of USB devices", async () => {

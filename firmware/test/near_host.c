@@ -69,6 +69,8 @@ int main(int argc, char **argv)
             }
             if (strcmp(word, "dist") == 0) {
                 printf("%d\n", near_distance_cm(a, b));
+            } else if (strcmp(word, "ref") == 0) {
+                printf("%d\n", near_default_ref(a, b));
             } else if (strcmp(word, "zone") == 0) {
                 printf("%d\n", near_zone_for(a, (near_zone_t)b));
             } else if (strcmp(word, "smooth") == 0) {

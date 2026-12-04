@@ -12,7 +12,7 @@ import { readOnScreen, reconcileOnScreen, saveOnScreen, type OnScreen } from './
 import { LineBuffer, MAX_LOG_LINES, reportedPicture, type Expected, type LogLine } from './serialLog.ts'
 import { choosePort, hasWebSerial, ImprovLink, writeOverUsb, type LinkOptions } from './usb.ts'
 import { findScreen, openScreenWindow, readLog, screenAddress, sendInPage, sendOverWifi, WifiError } from './wifi.ts'
-import { Hub, type HubPort } from '../link/hub.ts'
+import { Hub, hubReady, type HubPort } from '../link/hub.ts'
 import { updateLinkedBoard } from '../link/linked.ts'
 import type { LinkedBoard } from '../link/hubLines.ts'
 
@@ -30,7 +30,8 @@ export type FlashState =
   | { phase: 'restarting' }
   | { phase: 'wifi-setup'; failed: boolean }
   | { phase: 'joining' }
-  | { phase: 'done'; route: FlashRoute; wifi: boolean }
+  /** `linked`: this board over USB after that many linked boards by radio. */
+  | { phase: 'done'; route: FlashRoute; wifi: boolean; linked?: number }
   | { phase: 'error'; route: FlashRoute; problem: FlashProblem; detail?: string }
 
 /** The pieces that talk to the outside world, swappable in tests. */
@@ -49,6 +50,8 @@ export type FlashDriver = {
   openScreenWindow: typeof openScreenWindow
   sendOverWifi: typeof sendOverWifi
   prepareDeviceAsset: typeof prepareDeviceAsset
+  /** Scales the wait for a board to start after its port opens (tests make it short). */
+  hubWaitScale?: number
 }
 
 export const browserDriver: FlashDriver = {
@@ -118,6 +121,7 @@ export function useFlash({ screen, budget, source, identity, brightness }: Optio
   /** The picture being sent, until it is on the screen. */
   const pending = useRef<OnScreen | null>(null)
   const link = useRef<Awaited<ReturnType<FlashDriver['openImprov']>> | null>(null)
+  const linkPort = useRef<SerialPort | null>(null) // the port `link` is open on
   const running = useRef(false)
   /** Whoever wants each line the board prints as it comes (talking to a hub). */
   const lineListeners = useRef(new Set<(line: string) => void>())
@@ -144,6 +148,7 @@ export function useFlash({ screen, budget, source, identity, brightness }: Optio
       },
     })
     link.current = opened
+    linkPort.current = port
     setMonitoring(true)
     return opened
   }
@@ -266,12 +271,18 @@ export function useFlash({ screen, budget, source, identity, brightness }: Optio
   async function closeLink() {
     const open = link.current
     link.current = null
+    linkPort.current = null
     setMonitoring(false)
     await open?.close().catch(() => {})
   }
 
-  /** First set-up, or whenever Wi-Fi isn't working: the whole install over USB. */
-  async function sendOverUsb() {
+  /**
+   * First set-up, or whenever Wi-Fi isn't working: the whole install over USB. `given` is the port
+   * the board is already open on, so the device list isn't asked for again; `linked`, how many
+   * linked boards got it by radio first.
+   */
+  async function sendOverUsb(given: SerialPort | null = null, linked = 0) {
+    const done = (wifi: boolean): FlashState => ({ phase: 'done', route: 'usb', wifi, ...(linked ? { linked } : {}) })
     const driver = activeDriver
     if (!driver.hasWebSerial()) {
       setState({ phase: 'error', route: 'usb', problem: 'no-serial' })
@@ -284,7 +295,7 @@ export function useFlash({ screen, budget, source, identity, brightness }: Optio
     let port: SerialPort | null
     const asked = Date.now()
     try {
-      port = await driver.choosePort()
+      port = given ?? (await driver.choosePort())
     } catch (error) {
       fail('usb', error)
       return
@@ -321,16 +332,16 @@ export function useFlash({ screen, budget, source, identity, brightness }: Optio
       const open = await openLink(driver, port, true)
       if (!wifiEnabled()) {
         // Nothing to set up: the screen shows it as soon as it starts, and its log keeps coming.
-        setState({ phase: 'done', route: 'usb', wifi: false })
+        setState(done(false))
         return
       }
       const urls = await open.waitForPlayer()
       // The port stays open afterwards, so the log keeps coming until the person stops it.
-      if (remember(urls)) setState({ phase: 'done', route: 'usb', wifi: true })
+      if (remember(urls)) setState(done(true))
       else setState({ phase: 'wifi-setup', failed: false })
     } catch (error) {
       // Once the picture is on the screen, a Wi-Fi hiccup doesn't undo it.
-      if (written) setState({ phase: 'done', route: 'usb', wifi: false })
+      if (written) setState(done(false))
       else {
         await closeLink()
         fail('usb', error)
@@ -389,7 +400,10 @@ export function useFlash({ screen, budget, source, identity, brightness }: Optio
     if (!port) return false
     stopWifiLog()
     setLog([])
-    await openLink(driver, port, false)
+    const opened = await openLink(driver, port, false)
+    // Opening it may have restarted it: wait until it's up, restarting it if its radio isn't.
+    const lines = hubPort()
+    if (lines) await hubReady(lines, () => opened.restart(), driver.hubWaitScale ?? 1)
     return true
   }
 
@@ -400,18 +414,21 @@ export function useFlash({ screen, budget, source, identity, brightness }: Optio
     return port ? new Hub(port) : null
   }
 
-  /** By radio through the board plugged in to the boards it added, one after another. */
-  async function sendThroughHub(to: LinkedBoard[]) {
+  /**
+   * By radio through the board plugged in to the boards it added, one after another. With `last`
+   * false, more follows (this board over USB), so it doesn't say it's done. True if it all went.
+   */
+  async function sendThroughHub(to: LinkedBoard[], last = true): Promise<boolean> {
     const driver = activeDriver
     if (!driver.hasWebSerial()) {
       setState({ phase: 'error', route: 'link', problem: 'no-serial' })
-      return
+      return false
     }
     try {
       const hub = await connectHub()
       if (!hub) {
         setState({ phase: 'idle' })
-        return
+        return false
       }
       setState({ phase: 'preparing', route: 'link' })
       const image = await prepareImage(driver, false)
@@ -423,9 +440,11 @@ export function useFlash({ screen, budget, source, identity, brightness }: Optio
         await hub.sendMedia(board.mac, image, progress)
         if (header) updateLinkedBoard(board.mac, { on: true, kind: null, crc32: header.crc32, length: header.length })
       }
-      setState({ phase: 'done', route: 'link', wifi: false })
+      if (last) setState({ phase: 'done', route: 'link', wifi: false })
+      return true
     } catch (error) {
       fail('link', error)
+      return false
     }
   }
 
@@ -503,12 +522,18 @@ export function useFlash({ screen, budget, source, identity, brightness }: Optio
 
   // Opens a device list, so it must run straight from a click.
   function startUsb() {
-    run(sendOverUsb)
+    run(() => sendOverUsb())
   }
 
-  // May open a device list, so it must run straight from a click.
-  function startLinked(to: LinkedBoard[]) {
-    if (to.length) run(() => sendThroughHub(to))
+  /**
+   * May open a device list, so it must run straight from a click. By radio to `to`, then, with
+   * `self`, to this board over USB on the same connection.
+   */
+  function startLinked(to: LinkedBoard[], self = false) {
+    if (!to.length) return
+    run(async () => {
+      if ((await sendThroughHub(to, !self)) && self) await sendOverUsb(linkPort.current, to.length)
+    })
   }
 
   function startScreenPage() {

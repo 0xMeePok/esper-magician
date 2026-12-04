@@ -9,10 +9,10 @@ firmware="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$firmware"
 out="$firmware/../public/firmware/esper-1.9"
 rm -rf "$out"
-for board in devkit-38 devkit-30 c3-supermini; do
+for board in devkit-38 devkit-30 c3-mini; do
   build="build-web-$board"
   target=esp32
-  [ "$board" = c3-supermini ] && target=esp32c3
+  [ "$board" = c3-mini ] && target=esp32c3
   # A board on another chip needs a fresh build folder, not just a new sdkconfig.
   if [ -f "$build/sdkconfig" ] && ! grep -q "^CONFIG_IDF_TARGET=\"$target\"" "$build/sdkconfig"; then
     rm -rf "$build"

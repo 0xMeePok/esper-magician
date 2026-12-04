@@ -26,7 +26,7 @@ import type { FlashSource } from '../../flash/deviceAsset.ts'
 import { BOTTLE_TYPE } from '../../flash/mediaImage.ts'
 import { busy as flashBusy, useFlash } from '../../flash/useFlash.ts'
 import { mediaBudget } from '../../flashLayout.ts'
-import { targetBoards, useLinked, useSendTarget } from '../../link/linked.ts'
+import { targetBoards, targetsSelf, useLinked, useSendTarget } from '../../link/linked.ts'
 import { SCREEN, SCREEN_ID } from '../../screens.ts'
 import FlashPanel from '../FlashPanel.tsx'
 import Footer from '../Footer.tsx'
@@ -130,26 +130,25 @@ export default function BottlePage() {
     identity: () => ({ item: 'bottle', version: '1' }),
   })
 
-  // Spins and picks go to the board the sends go to too, if it's connected: this one, or boards it added, by radio.
+  // Spins and picks go to the boards the sends go to too, if it's connected: this one, boards it added (by radio), or both.
   const { sendLine, hub } = flash
   const connected = flash.monitoring
   const linked = useLinked()
   const target = useSendTarget()
   const radio = useMemo(() => targetBoards(target, linked), [target, linked])
+  const self = targetsSelf(target, linked)
   const toScreen = useCallback(
     (line: string) => {
       if (!connected) return
-      if (!radio) {
-        void sendLine(line)
-        return
-      }
+      if (self) void sendLine(line)
+      if (!radio) return
       const through = hub()
       if (!through) return
       void (async () => {
         for (const board of radio) await through.command(board.mac, line).catch(() => {})
       })()
     },
-    [connected, radio, sendLine, hub],
+    [connected, self, radio, sendLine, hub],
   )
 
   // The preview plays the game as the screen does; with no gyro here, the buttons spin and pick.

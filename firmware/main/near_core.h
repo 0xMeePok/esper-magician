@@ -6,8 +6,8 @@
 //
 // Distance comes from signal strength: each board hears the other's "I'm
 // here" frames, smooths what it hears, and the two share their readings so
-// both show the same. A reading of `ref` dBm counts as 1 m (-50 until the pair
-// is calibrated), and each 25 dB weaker is ten times further (indoors, walls
+// both show the same. A reading of `ref` dBm counts as 1 m (until the pair is
+// calibrated, -50 less each board's antenna allowance: near_default_ref), and each 25 dB weaker is ten times further (indoors, walls
 // and people soak up more than open air would). Up to 10 m it gives a rough
 // distance in whole metres; past that, only a 10 m band: 10-20, 20-30, 30-40
 // or 40 m and more. Those far bands are a few dB apart, about as much as a
@@ -51,6 +51,11 @@ typedef enum {
 // How far a reading of `rssi` dBm is, in centimetres, for a pair that hears
 // each other at `ref` dBm 1 m apart.
 int near_distance_cm(int ref, int rssi);
+
+// What an uncalibrated pair counts as 1 m: NEAR_DEFAULT_REF for two DevKits,
+// less each board's antenna allowance (board.h BOARD_ANTENNA_DB, up to 40 dB
+// each), since a weak antenna hears and is heard more faintly at any distance.
+int near_default_ref(int mine_db, int theirs_db);
 
 // The zone for `cm`, given the zone it was in: a reading wavering on an edge
 // has to go 15% past it before the zone changes, so it doesn't flicker.

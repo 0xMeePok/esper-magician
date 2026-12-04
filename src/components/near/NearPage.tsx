@@ -413,7 +413,8 @@ export default function NearPage() {
             <p className="helper">
               Distances come from signal strength, so walls, people and how a board faces move them about. They’re a guide, not a tape
               measure: up to 10 m they’re in whole metres, and past that only the band. The far bands are only a few dB apart, so a board
-              can jump between them. Calibrating a pair at 1 m makes them closer to right.
+              can jump between them. Each board allows for its own antenna by itself (a C3 Super Mini’s is weaker, so it
+              doesn’t read further away than it is). Calibrating a pair at 1 m is optional and makes them closer still.
             </p>
           </section>
         </div>

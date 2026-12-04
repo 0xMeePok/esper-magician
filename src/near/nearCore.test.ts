@@ -14,6 +14,7 @@ import {
   NEAR_W,
   ZONES,
   nearDbm,
+  nearDefaultRef,
   nearDistanceCm,
   nearLabel,
   nearShared,
@@ -111,6 +112,10 @@ describe.skipIf(!hasCompiler)('the preview draws what the screen draws', () => {
         ours.push(String(nearDistanceCm(ref, rssi)))
       }
     }
+    for (const [mine, theirs] of [[0, 0], [0, 20], [20, 0], [20, 20], [55, 0], [-3, 20]] as const) {
+      asks.push(`ref ${mine} ${theirs}`)
+      ours.push(String(nearDefaultRef(mine, theirs)))
+    }
     for (const cm of [10, 44, 49, 50, 56, 58, 250, 254, 300, 344, 346, 840, 850, 1000, 1149, 1151, 1690, 1710, 2000, 2299, 2301, 2540, 2560, 3000, 3449, 3451, 3390, 3410, 4000, 4601, 9999]) {
       for (const current of ZONES) {
         asks.push(`zone ${cm} ${zone(current)}`)
@@ -158,6 +163,13 @@ describe('proximity', () => {
     expect(nearDistanceCm(-50, -75)).toBe(1000)
     expect(nearDistanceCm(-50, -30)).toBe(16) // as close as it goes
     expect(nearDistanceCm(-50, -120)).toBe(10000) // as far as it goes
+  })
+
+  it("allows for a weak antenna until a pair is calibrated", () => {
+    expect(nearDefaultRef(0, 0)).toBe(-50) // two DevKits
+    expect(nearDefaultRef(0, 20)).toBe(-70) // a DevKit and a C3 Super Mini
+    expect(nearDefaultRef(20, 0)).toBe(-70) // the same, seen from the C3
+    expect(nearDistanceCm(nearDefaultRef(0, 20), -70)).toBe(100)
   })
 
   it('settles on a steady reading exactly, and rounds to the nearest dB', () => {

@@ -53,6 +53,15 @@ const DISTANCE_CM = [
   2291, 2512, 2754, 3020, 3311, 3631, 3981, 4365, 4786, 5248, 5754, 6310, 6918, 7586, 8318, 9120, 10000,
 ]
 
+/**
+ * What an uncalibrated pair counts as 1 m: NEAR_DEFAULT_REF for two DevKits, less each board's
+ * antenna allowance (up to 40 dB each), since a weak antenna hears and is heard more faintly.
+ */
+export function nearDefaultRef(mineDb: number, theirsDb: number): number {
+  const allowance = (db: number) => Math.max(0, Math.min(40, db))
+  return NEAR_DEFAULT_REF - allowance(mineDb) - allowance(theirsDb)
+}
+
 export function nearDistanceCm(ref: number, rssi: number): number {
   const d = Math.max(-20, Math.min(50, ref - rssi))
   return DISTANCE_CM[d + 20]!
