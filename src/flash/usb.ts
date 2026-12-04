@@ -71,6 +71,8 @@ export async function writeOverUsb(
   stallMs = STALL_MS,
 ): Promise<void> {
   const { ESPLoader, Transport } = await import('esptool-js')
+  // A page may still hold the port open for its own commands: let go of it first.
+  await releasePort(port)
   const transport = new Transport(port, false)
   // The flasher can wait forever on a screen that stopped answering (it showed as "0%" for good):
   // give up after a long silence, let go of the port, and say so.
@@ -165,6 +167,19 @@ export type LinkOptions = {
 }
 
 /**
+ * Which connection holds each port open. Every page keeps its own, and leaving a page doesn't
+ * close it, so the next open (from another page, or a USB install) closes it first.
+ */
+const openLinks = new Map<SerialPort, ImprovLink>()
+
+/** Closes whatever connection this site still holds on the port, if any. */
+export async function releasePort(port: SerialPort): Promise<void> {
+  await openLinks.get(port)?.close()
+}
+
+const alreadyOpen = (error: unknown) => error instanceof Error && /already open/i.test(error.message)
+
+/**
  * The screen's USB serial port at 115200 baud, once the player is running: Improv Serial for the
  * Wi-Fi details, and the screen's own log output.
  */
@@ -184,10 +199,19 @@ export class ImprovLink {
   }
 
   static async open(port: SerialPort, options: LinkOptions = {}): Promise<ImprovLink> {
-    await port.open({ baudRate: IMPROV_BAUD })
+    await releasePort(port)
+    try {
+      await port.open({ baudRate: IMPROV_BAUD })
+    } catch (error) {
+      // Still open from something this site lost track of: close it and try once more.
+      if (!alreadyOpen(error)) throw error
+      await port.close().catch(() => {})
+      await port.open({ baudRate: IMPROV_BAUD })
+    }
     // Leave EN and BOOT alone, so the screen keeps running.
     await port.setSignals({ dataTerminalReady: false, requestToSend: false })
     const link = new ImprovLink(port, options)
+    openLinks.set(port, link)
     void link.readLoop()
     if (options.restart) await link.restart()
     return link
@@ -299,6 +323,7 @@ export class ImprovLink {
 
   async close() {
     this.closed = true
+    if (openLinks.get(this.port) === this) openLinks.delete(this.port)
     await this.reader?.cancel().catch(() => {})
     await this.port.close().catch(() => {})
   }

@@ -206,20 +206,50 @@
 
 .flash__send-to {
   display: grid;
-  gap: 4px;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
 }
 
-.flash__send-to select {
-  width: 100%;
-  min-width: 0;
+.flash__send-to legend {
+  margin-bottom: 4px;
+  padding: 0;
+}
+
+.flash__send-to-item {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
   padding: 8px 10px;
   border: var(--line) solid var(--color-line);
   border-radius: var(--radius-control);
   background: var(--color-surface);
-  color: var(--color-ink);
-  font: inherit;
   font-size: 15px;
   line-height: 22px;
+  cursor: pointer;
+}
+
+.flash__send-to-item:has(input:checked) {
+  border-color: var(--color-ink);
+}
+
+.flash__send-to-item:has(input:disabled) {
+  cursor: default;
+}
+
+.flash__send-to-item input {
+  width: 18px;
+  height: 18px;
+  margin: 0;
+  accent-color: var(--color-ink);
+}
+
+.flash__send-to-item .helper {
+  margin: 0;
+  font-size: 13px;
 }
 
 .flash__status--dismissable {

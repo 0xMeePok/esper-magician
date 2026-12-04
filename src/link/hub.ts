@@ -73,6 +73,39 @@ export function askBoard<E extends { type: string }, T>(
 
 const hex = (value: number) => (value >>> 0).toString(16).padStart(8, '0')
 
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+/**
+ * Waits for a board just opened over USB to take "link" commands, so nobody has to restart it by
+ * hand. Opening the port restarts some boards (a DevKit's USB chip is wired to its EN pin): while
+ * one starts it says nothing, then "@off" until its radio is up, about 1.5 s in. It's asked every
+ * so often; if its radio still isn't on after a while, `restart` restarts it once and it's asked
+ * again. A board that never answers (firmware from before linking) is left for the caller to find.
+ */
+export async function hubReady(port: HubPort, restart: () => Promise<void>, scale = 1): Promise<void> {
+  for (let round = 0; round < 2; round++) {
+    let off = false
+    for (let tries = 0; tries < 8; tries++) {
+      const answer = await askBoard(
+        port,
+        parseHubLine,
+        () => port.sendLine('link ?'),
+        (event) => (event.type === 'me' ? 'ready' : undefined),
+        1000 * scale,
+      ).catch((error: unknown) => {
+        if (error instanceof HubError) return error.problem
+        throw error
+      })
+      if (answer === 'ready') return
+      if (answer !== 'radio-off') continue // no answer yet: still starting, or old firmware
+      off = true
+      await pause(500 * scale)
+    }
+    if (!off) return
+    await restart()
+  }
+}
+
 export class Hub {
   private readonly port: HubPort
   /** Timeouts, shorter in tests. */

@@ -44,6 +44,11 @@ class FakeNear {
     this.lines.push(text)
     if (this.oldFirmware) return
     const [, verb, ...rest] = text.split(' ')
+    // The radio's up: the site asks before anything else (hubReady).
+    if (text.startsWith('link ')) {
+      if (verb === '?') queueMicrotask(() => this.out(`I (1) link: @me ${ME} free devkit-30 1.10.0 - -\n`))
+      return
+    }
     switch (verb) {
       case '?':
         this.say(`@near-me ${ME} ${this.pairing ? 1 : 0} ${this.name}`)
@@ -83,6 +88,7 @@ function fakeDriver(): FlashDriver {
   return {
     ...browserDriver,
     hasWebSerial: () => true,
+    hubWaitScale: 0.01,
     choosePort: async () => PORT,
     loadFirmware: async (id) => ({
       manifest: { name: 'ESPER player', version: '1.10.0', board: id, mediaOffset: 0x1d0000, builds: [{ chipFamily: 'ESP32', parts: [] }] },

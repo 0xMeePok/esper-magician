@@ -37,7 +37,10 @@ on, since both use the one radio): the board plugged into the website is the
 **hub**. On the website's Boards page it looks for boards for a minute, and a
 board held right next to it (heard at -45 dBm or stronger, a few centimetres)
 joins as its **child**: the two work out a shared key with X25519, and the child
-flashes green. From then on the website can send any picture, text design,
+flashes green. The ESP32-C3 Super Mini's small antenna sends and hears about
+20 dB weaker than a DevKit's (`BOARD_ANTENNA_DB`), so each board says what its
+antenna costs in the handshake, and "right next to it" allows for both: -65 dBm
+for a C3 and a DevKit, -85 for two C3s. Two DevKits still need -45. From then on the website can send any picture, text design,
 clock or shot counter to a child, run the shot counter's commands on it, and
 update its firmware, all through the hub by ESP-NOW: Wi-Fi frames straight from
 board to board on channel 1, with no router and no network joined. Every frame
@@ -56,8 +59,10 @@ as being a hub or a child. After that each one sends a short "I'm here" frame
 every second: its name, and how strongly it hears each of its boards, with a
 tag for each made with that pair's key, so only they can check it. Each board
 smooths what it hears, averages it with what the other says it hears, and
-turns that into a distance: the pair's 1 m reading (-50 dBm until calibrated
-on the website), ten times further for every 25 dB weaker. That gives right
+turns that into a distance: the pair's 1 m reading (until it's calibrated on
+the website, -50 dBm less each board's antenna allowance, which rides in the
+last byte of the name in its "I'm here" frame: -70 for a DevKit and a C3 Super
+Mini), ten times further for every 25 dB weaker. That gives right
 here (under 50 cm), close (to 3 m) and in the room (to 10 m), shown in whole
 metres, then only bands: 10-20 m, 20-30 m, 30-40 m and 40 m or more, and away
 (not heard for 10 s). Signal strength moves with walls, people and which way a
@@ -300,7 +305,7 @@ idf.py -p PORT flash monitor
 `/dev/cu.usbserial-0001` on macOS, or `/dev/ttyUSB0` on Linux. If flashing
 doesn't start, hold **BOOT**, tap **EN**, release **BOOT**, and try again.
 The C3 Super Mini shows up as `/dev/cu.usbmodem…` on macOS (`/dev/ttyACM0` on
-Linux); for the C3 also add `-D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.board.c3-supermini"`
+Linux); for the C3 also add `-D SDKCONFIG_DEFAULTS="sdkconfig.defaults;sdkconfig.board.c3-mini"`
 the first time, for its USB log and 160 MHz clock. If it won't flash, hold
 **BOOT** while plugging it in.
 

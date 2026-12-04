@@ -517,6 +517,11 @@ esp_err_t esp_wifi_set_ps(wifi_ps_type_t type)
 {
     return ESP_OK;
 }
+esp_err_t esp_wifi_set_max_tx_power(int8_t power)
+{
+    return ESP_OK;
+}
+
 esp_err_t esp_wifi_set_channel(uint8_t primary, wifi_second_chan_t second)
 {
     return ESP_OK;

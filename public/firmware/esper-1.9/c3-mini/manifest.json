@@ -1,8 +1,8 @@
 {
   "name": "ESPER player",
-  "version": "1.21.0",
+  "version": "1.23.0",
   "screen": "1.9",
-  "board": "c3-supermini",
+  "board": "c3-mini",
   "mediaOffset": 1900544,
   "new_install_prompt_erase": false,
   "builds": [
@@ -30,8 +30,8 @@
         {
           "path": "esper_player.bin",
           "offset": 65536,
-          "size": 827120,
-          "sha256": "07b2030bb1296b668e2e8a56ce7110c39c47fc558c8959319e547f2149663052"
+          "size": 827920,
+          "sha256": "36b246454efb7f7ebc6c4badf0d9e4640a7733d355f7de57ffae83eeca6d3c05"
         }
       ]
     }

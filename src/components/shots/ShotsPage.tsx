@@ -24,7 +24,7 @@ import {
   type Turn,
 } from '../../shots/shotsCore.ts'
 import { ORIENTATION_CHOICES, type Orientation } from '../../text/design.ts'
-import { targetBoards, useLinked, useSendTarget } from '../../link/linked.ts'
+import { targetBoards, targetsSelf, useLinked, useSendTarget } from '../../link/linked.ts'
 import FlashPanel from '../FlashPanel.tsx'
 import Footer from '../Footer.tsx'
 import Header from '../Header.tsx'
@@ -94,31 +94,31 @@ export default function ShotsPage() {
   const connected = flash.monitoring
   const { sendLine, hub } = flash
 
-  // The count and look go to the board the sends go to: this one, or boards it added, by radio.
+  // The count and look go to the boards the sends go to: this one, boards it added (by radio), or both.
   const linked = useLinked()
   const target = useSendTarget()
   const radio = useMemo(() => targetBoards(target, linked), [target, linked])
+  const self = targetsSelf(target, linked)
   const toScreen = useCallback(
     (line: string) => {
-      if (!radio) {
-        void sendLine(line)
-        return
-      }
+      if (self) void sendLine(line)
+      if (!radio) return
       const through = hub()
       if (!through) return
       void (async () => {
         for (const board of radio) await through.command(board.mac, line).catch(() => {})
       })()
     },
-    [radio, sendLine, hub],
+    [self, radio, sendLine, hub],
   )
   /** Lines from the board the page follows: this one's own, or a linked one's passed on. */
   const fromTarget = useCallback(
     (text: string) => {
       const note = text.match(NOTE)
-      return radio ? note !== null && radio.some((board) => board.mac === note[1]) : note === null
+      if (note === null) return self
+      return radio !== null && radio.some((board) => board.mac === note[1])
     },
-    [radio],
+    [self, radio],
   )
 
   /** A new count from this page: shown, kept, and sent to the screen if it's connected. */

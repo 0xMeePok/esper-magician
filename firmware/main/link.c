@@ -37,11 +37,9 @@ static const char *TAG = "link";
 #define MAX_CHILDREN 12
 #define ADD_MS 60000        // how long the hub looks for boards to add
 #define OFFER_EVERY_MS 250  // how often it says so meanwhile
-// A board joins only a hub it hears at least this strongly (LINK_NEAR_RSSI).
-// The hub allows a little less, since the two radios don't hear each other
-// quite the same.
-#define NEAR_RSSI LINK_NEAR_RSSI
-#define HUB_NEAR_RSSI (NEAR_RSSI - 10)
+// A board joins only a hub it hears at least this strongly (link_near_rssi);
+// the hub allows 10 dB less, since the two radios don't hear each other quite
+// the same.
 #define TICK_MS 100
 #define STALL_US (15 * 1000 * 1000) // a child gives up on a transfer that stops this long
 #define RX_QUEUE 8
@@ -260,6 +258,23 @@ const uint8_t *link_radio_mac(void)
 uint32_t link_radio_nonce(void)
 {
     return s_nonce;
+}
+
+// Board ids go in LINK_WORD_LEN-byte fields that keep a NUL at the end.
+_Static_assert(sizeof(BOARD_ID) <= LINK_WORD_LEN, "BOARD_ID is too long for the link's board field");
+
+uint8_t link_radio_antenna_db(void)
+{
+    return BOARD_ANTENNA_DB;
+}
+
+int link_near_rssi(const link_frame_t *f, size_t at)
+{
+    int theirs = f->payload_len > at ? f->payload[at] : 0;
+    if (theirs > 40) {
+        theirs = 40; // so an odd byte can't let a board join from across the room
+    }
+    return LINK_NEAR_RSSI - BOARD_ANTENNA_DB - theirs;
 }
 
 size_t link_radio_frame_max(void)
@@ -627,10 +642,12 @@ static void child_offer(const rx_t *rx, const link_frame_t *f)
     char name[LINK_NAME_LEN + 1];
     link_get_text(f->payload + LINK_PUB_LEN, LINK_NAME_LEN, name);
     int64_t now = esp_timer_get_time();
-    if (rx->rssi < NEAR_RSSI) {
+    int near = link_near_rssi(f, LINK_PUB_LEN + LINK_NAME_LEN);
+    if (rx->rssi < near) {
         if (now - s_far_logged_us > 3000000) {
             s_far_logged_us = now;
-            ESP_LOGI(TAG, "%s is adding boards (heard at %d dBm): hold this board right next to it", name, rx->rssi);
+            ESP_LOGI(TAG, "%s is adding boards (heard at %d dBm, needs %d): hold this board right next to it", name,
+                     rx->rssi, near);
         }
         return;
     }
@@ -647,7 +664,7 @@ static void child_offer(const rx_t *rx, const link_frame_t *f)
     if (ok) {
         link_derive_key(secret, rx->mac, s_mac, f->payload, k.pub, s_joining.key);
     }
-    uint8_t p[LINK_PUB_LEN + 2 * LINK_WORD_LEN + 4];
+    uint8_t p[LINK_PUB_LEN + 2 * LINK_WORD_LEN + 4 + 1];
     memcpy(p, k.pub, LINK_PUB_LEN);
     link_keypair_drop(&k);
     memset(secret, 0, sizeof(secret));
@@ -658,6 +675,7 @@ static void child_offer(const rx_t *rx, const link_frame_t *f)
     link_put_text(p + LINK_PUB_LEN + LINK_WORD_LEN, LINK_WORD_LEN, ESPER_FIRMWARE_VERSION);
     link_put_u16(p + LINK_PUB_LEN + 2 * LINK_WORD_LEN, BOARD_LCD_WIDTH);
     link_put_u16(p + LINK_PUB_LEN + 2 * LINK_WORD_LEN + 2, BOARD_LCD_HEIGHT);
+    p[LINK_PUB_LEN + 2 * LINK_WORD_LEN + 4] = BOARD_ANTENNA_DB;
     s_joining.active = true;
     memcpy(s_joining.hub, rx->mac, LINK_MAC_LEN);
     memcpy(s_joining.name, name, LINK_NAME_LEN);
@@ -770,7 +788,18 @@ static void child_from_hub(const rx_t *rx, const link_frame_t *f)
 // A board answered the offer: check it, keep it, and tell it it's in.
 static void hub_accept(const rx_t *rx, const link_frame_t *f)
 {
-    if (!s_add.active || rx->rssi < HUB_NEAR_RSSI || f->payload_len < LINK_PUB_LEN + 2 * LINK_WORD_LEN + 4) {
+    if (!s_add.active || f->payload_len < LINK_PUB_LEN + 2 * LINK_WORD_LEN + 4) {
+        return;
+    }
+    // A little looser than the board answering: it heard this one strongly enough.
+    int near = link_near_rssi(f, LINK_PUB_LEN + 2 * LINK_WORD_LEN + 4) - 10;
+    if (rx->rssi < near) {
+        int64_t now = esp_timer_get_time();
+        if (now - s_far_logged_us > 3000000) {
+            s_far_logged_us = now;
+            ESP_LOGI(TAG, "a board answered (heard at %d dBm, needs %d): hold it right next to this one", rx->rssi,
+                     near);
+        }
         return;
     }
     uint8_t secret[32], key[LINK_KEY_LEN];
@@ -999,9 +1028,10 @@ static void tick(void)
             stop_adding();
         } else if (now - s_add.offered_us >= OFFER_EVERY_MS * 1000) {
             s_add.offered_us = now;
-            uint8_t p[LINK_PUB_LEN + LINK_NAME_LEN];
+            uint8_t p[LINK_PUB_LEN + LINK_NAME_LEN + 1];
             memcpy(p, s_add.keys.pub, LINK_PUB_LEN);
             link_put_text(p + LINK_PUB_LEN, LINK_NAME_LEN, near_name());
+            p[LINK_PUB_LEN + LINK_NAME_LEN] = BOARD_ANTENNA_DB;
             send_frame(BROADCAST, NULL, LINK_OFFER, 0, 0, p, sizeof(p));
         }
     }
@@ -1464,6 +1494,9 @@ static esp_err_t radio_start(void)
     ESP_RETURN_ON_ERROR(esp_wifi_set_mode(WIFI_MODE_STA), TAG, "Wi-Fi mode");
     ESP_RETURN_ON_ERROR(esp_wifi_start(), TAG, "Wi-Fi start");
     esp_wifi_set_ps(WIFI_PS_NONE); // always listening, for the hub
+#ifdef BOARD_RADIO_MAX_TX_QDBM
+    ESP_RETURN_ON_ERROR(esp_wifi_set_max_tx_power(BOARD_RADIO_MAX_TX_QDBM), TAG, "transmit power");
+#endif
     ESP_RETURN_ON_ERROR(esp_wifi_set_channel(CHANNEL, WIFI_SECOND_CHAN_NONE), TAG, "channel");
     ESP_RETURN_ON_ERROR(esp_wifi_get_mac(WIFI_IF_STA, s_mac), TAG, "MAC");
     ESP_RETURN_ON_ERROR(esp_now_init(), TAG, "ESP-NOW");

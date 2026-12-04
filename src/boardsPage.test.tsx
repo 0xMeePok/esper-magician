@@ -19,13 +19,28 @@ let root: Root | null = null
 let hub: FakeHub
 let opened: number
 let usbWritten: boolean
+let choosePorts: number
+let restarts: number
+/** Every time the page opened the board, in order. */
+let hubs: FakeHub[]
 
 /** The board plugged in over USB, as a hub: its lines come back as its serial output. */
 function fakeDriver(): FlashDriver {
   return {
     ...browserDriver,
     hasWebSerial: () => true,
-    choosePort: async () => PORT,
+    hubWaitScale: 0.01,
+    loadFirmware: async (board) => ({
+      manifest: { name: 'ESPER player', version: '1.9.0', board, mediaOffset: 0x1d0000, builds: [] } as unknown as Awaited<
+        ReturnType<FlashDriver['loadFirmware']>
+      >['manifest'],
+      chipFamily: 'ESP32',
+      parts: [],
+    }),
+    choosePort: async () => {
+      choosePorts++
+      return PORT
+    },
     writeOverUsb: async () => {
       usbWritten = true
     },
@@ -33,9 +48,14 @@ function fakeDriver(): FlashDriver {
       opened++
       const encoder = new TextEncoder()
       hub = new FakeHub((line) => options.onText?.(encoder.encode(`${line}\n`)))
+      hubs.push(hub)
       Object.assign(hub, hubSetup)
       return {
-        restart: async () => {},
+        restart: async () => {
+          // A restart brings its radio up.
+          restarts++
+          hub.radioOff = false
+        },
         waitForPlayer: async () => [],
         joinWifi: async () => [],
         close: async () => {},
@@ -58,6 +78,9 @@ beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   opened = 0
   usbWritten = false
+  choosePorts = 0
+  restarts = 0
+  hubs = []
   hubSetup = {}
   setFlashDriver(fakeDriver())
   // The site's firmware is 1.9.0 for both boards.
@@ -131,7 +154,8 @@ describe('Boards page', () => {
     expect(document.querySelectorAll('.boards-child')).toHaveLength(0)
     await click(button('Connect to it'))
     expect(opened).toBe(1)
-    expect(hub.lines.slice(0, 2)).toEqual(['link ?', 'link ping'])
+    // Once to see it's up, once to list what it knows, then it asks each board how it is.
+    expect(hub.lines.slice(0, 3)).toEqual(['link ?', 'link ?', 'link ping'])
     const bar = row('Bar left')
     expect(bar.textContent).toContain('Strong signal (-41 dBm)')
     expect(bar.textContent).toContain('A picture')
@@ -231,16 +255,31 @@ describe('sending to a linked board', () => {
     ],
   }
 
+  /** The Send to checkboxes, by name: whether each is ticked. */
+  function sendTo(): Record<string, boolean> {
+    return Object.fromEntries(
+      [...document.querySelectorAll<HTMLLabelElement>('.flash__send-to-item')].map((item) => [
+        item.querySelector('span')!.textContent,
+        item.querySelector('input')!.checked,
+      ]),
+    )
+  }
+
+  async function tick(name: string) {
+    const item = [...document.querySelectorAll<HTMLLabelElement>('.flash__send-to-item')].find(
+      (label) => label.querySelector('span')?.textContent === name,
+    )!
+    await click(item.querySelector('input')!)
+  }
+
   it('offers the linked boards, and sends the picture through the board plugged in', async () => {
     setLinked(linked)
     hubSetup = { children: [{ mac: BAR, name: 'Bar left', board: 'devkit-30', on: true, version: '1.9.0' }] }
     await mount('/shots')
-    const select = document.querySelector<HTMLSelectElement>('.flash__send-to select')!
-    expect([...select.options].map((option) => option.textContent)).toEqual([FLASH_COPY.sendToThis, 'Bar left', 'Door', FLASH_COPY.sendToAll])
-    await act(async () => {
-      select.value = BAR
-      select.dispatchEvent(new Event('change', { bubbles: true }))
-    })
+    expect(sendTo()).toEqual({ [FLASH_COPY.sendToThis]: true, 'Bar left': false, Door: false })
+    await tick('Bar left')
+    await tick(FLASH_COPY.sendToThis)
+    expect(sendTo()).toEqual({ [FLASH_COPY.sendToThis]: false, 'Bar left': true, Door: false })
     await click(button('Send to Bar left'), 200)
     expect(usbWritten).toBe(false)
     const image = hub.received.get(BAR)!
@@ -249,7 +288,58 @@ describe('sending to a linked board', () => {
     expect(document.body.textContent).toContain(FLASH_COPY.doneLinked)
   })
 
-  it('sends this board over USB as before when "This board" is picked', async () => {
+  it('keeps one ticked: the last one can’t be unticked', async () => {
+    setLinked(linked)
+    await mount('/shots')
+    const self = document.querySelector<HTMLInputElement>('.flash__send-to-item input')!
+    expect(self.disabled).toBe(true)
+    await tick('Door')
+    expect(self.disabled).toBe(false)
+  })
+
+  it('sends to several linked boards in one go', async () => {
+    setLinked(linked)
+    setSendTarget([BAR, DOOR])
+    hubSetup = {
+      children: [
+        { mac: BAR, name: 'Bar left', board: 'devkit-30', on: true, version: '1.9.0' },
+        { mac: DOOR, name: 'Door', board: 'devkit-38', on: true, version: '1.9.0' },
+      ],
+    }
+    await mount('/shots')
+    await click(button('Send to Bar left and Door'), 300)
+    expect([...hub.received.keys()].sort()).toEqual([BAR, DOOR].sort())
+    expect(usbWritten).toBe(false)
+    expect(document.body.textContent).toContain(FLASH_COPY.doneLinked)
+  })
+
+  it('sends to linked boards by radio, then to this board over USB, picking the port once', async () => {
+    setLinked(linked)
+    setSendTarget(['self', BAR])
+    hubSetup = { children: [{ mac: BAR, name: 'Bar left', board: 'devkit-30', on: true, version: '1.9.0' }] }
+    await mount('/shots')
+    expect(document.body.textContent).toContain(FLASH_COPY.linkedSelfHelper)
+    await click(button('Send to this board and Bar left'), 300)
+    // By radio while the player ran, then installed over USB and restarted into the player again.
+    expect(hubs[0]!.received.has(BAR)).toBe(true)
+    expect(usbWritten).toBe(true)
+    expect(hubs).toHaveLength(2)
+    expect(choosePorts).toBe(1)
+    expect(document.body.textContent).toContain(FLASH_COPY.doneBoth)
+  })
+
+  it('waits for the board plugged in to start, and restarts it when its radio is off', async () => {
+    setLinked(linked)
+    setSendTarget([BAR])
+    hubSetup = { radioOff: true, children: [{ mac: BAR, name: 'Bar left', board: 'devkit-30', on: true, version: '1.9.0' }] }
+    await mount('/shots')
+    await click(button('Send to Bar left'), 400)
+    expect(restarts).toBe(1)
+    expect(hub.received.has(BAR)).toBe(true)
+    expect(document.body.textContent).toContain(FLASH_COPY.doneLinked)
+  })
+
+  it('sends this board over USB as before when only "This board" is ticked', async () => {
     setLinked(linked)
     await mount('/shots')
     expect(button(FLASH_COPY.sendUsb)).toBeTruthy()
@@ -258,15 +348,15 @@ describe('sending to a linked board', () => {
 
   it("forgets a board that's gone from the list as a place to send to", async () => {
     setLinked(linked)
-    setSendTarget(DOOR)
+    setSendTarget([DOOR])
     setLinked({ ...linked, children: linked.children.slice(0, 1) })
     await mount('/shots')
-    expect(document.querySelector<HTMLSelectElement>('.flash__send-to select')?.value).toBe('self')
+    expect(sendTo()).toEqual({ [FLASH_COPY.sendToThis]: true, 'Bar left': false })
   })
 
   it("on the Shots page, sets a linked board's count by radio and follows its tips", async () => {
     setLinked(linked)
-    setSendTarget(BAR)
+    setSendTarget([BAR])
     hubSetup = { children: [{ mac: BAR, name: 'Bar left', board: 'devkit-30', on: true, version: '1.9.0' }] }
     await mount('/shots')
     // Open the USB link to the hub (as watching its serial output does).

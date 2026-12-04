@@ -62,9 +62,26 @@ describe.skipIf(!hasCompiler)('proximity between paired boards', () => {
   it("doesn't pair with a board that isn't right next to it", async () => {
     const [a, far] = await air({}, { rssi: -70 })
     await new NearBoard(a!).startPairing()
-    await far!.waitFor(/ESPER-0001 wants to pair \(heard at -70 dBm\): hold this board right next to it/)
+    await far!.waitFor(/ESPER-0001 wants to pair \(heard at -70 dBm, needs -45\): hold this board right next to it/)
     await new NearBoard(a!).stopPairing()
     expect((await new NearBoard(a!).list()).boards).toEqual([])
+  })
+
+  it("pairs a DevKit with a C3 Super Mini, allowing for the C3's weak antenna", async () => {
+    const [a, c3] = await air({}, { rssi: -60, c3: true })
+    await pair(a!, c3!)
+    expect((await new NearBoard(a!).list()).boards).toEqual([expect.objectContaining({ name: 'ESPER-0002' })])
+  })
+
+  it("counts 20 dB weaker as 1 m for a DevKit and a C3 that aren't calibrated", { timeout: 30000 }, async () => {
+    const [a, c3] = await air({}, { rssi: -60, c3: true })
+    await pair(a!, c3!)
+    // What two DevKits would hear at 10 m is about 1 m with the C3's antenna.
+    await c3!.sendLine('rssi -70')
+    const fromA = await until(a!, c3!, (seen) => seen.mine === -70 && seen.theirs === -70)
+    const fromC3 = await until(c3!, a!, (seen) => seen.mine === -70 && seen.theirs === -70)
+    expect(fromA).toMatchObject({ cm: 100, zone: 'close', ref: null })
+    expect(fromC3).toMatchObject({ cm: 100, zone: 'close', ref: null })
   })
 
   it('follows a board moving away, on both boards alike', { timeout: 40000 }, async () => {

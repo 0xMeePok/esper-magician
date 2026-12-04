@@ -53,7 +53,31 @@ describe.skipIf(!hasCompiler)('the radio link, hub and children together', () =>
     const [hubBoard, far] = await air({}, { rssi: -70 })
     const hub = new Hub(hubBoard!)
     await hub.startAdding()
-    await far!.waitFor(/is adding boards \(heard at -70 dBm\): hold this board right next to it/)
+    await far!.waitFor(/is adding boards \(heard at -70 dBm, needs -45\): hold this board right next to it/)
+    await hub.stopAdding()
+    expect((await hub.list()).children).toEqual([])
+  })
+
+  // Right next to a DevKit, a C3 Super Mini heard it at -60 dBm: too weak for two DevKits.
+  it("adds a C3 Super Mini to a DevKit hub, allowing for the C3's weak antenna", { timeout: 15000 }, async () => {
+    const [hubBoard, c3] = await air({}, { rssi: -60, c3: true })
+    const hub = new Hub(hubBoard!)
+    await link(hub, c3!)
+    expect((await hub.list(true)).children).toEqual([expect.objectContaining({ mac: c3!.mac, board: 'c3-mini' })])
+  })
+
+  it('adds a DevKit to a C3 Super Mini hub the same way', { timeout: 15000 }, async () => {
+    const [c3Hub, devkit] = await air({ rssi: -60, c3: true }, {})
+    const hub = new Hub(c3Hub!)
+    await link(hub, devkit!)
+    expect((await hub.list(true)).children).toEqual([expect.objectContaining({ mac: devkit!.mac, board: 'devkit-30' })])
+  })
+
+  it('still leaves a C3 Super Mini that is across the room alone', { timeout: 15000 }, async () => {
+    const [hubBoard, far] = await air({}, { rssi: -75, c3: true })
+    const hub = new Hub(hubBoard!)
+    await hub.startAdding()
+    await far!.waitFor(/is adding boards \(heard at -75 dBm, needs -65\)/)
     await hub.stopAdding()
     expect((await hub.list()).children).toEqual([])
   })

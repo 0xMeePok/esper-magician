@@ -7,8 +7,14 @@ import type { HubMe, LinkedBoard } from './hubLines.ts'
  */
 export type Linked = { me: HubMe | null; children: LinkedBoard[] }
 
-/** Where sends go: this board over USB, one linked board (its MAC), or every linked board. */
-export type SendTarget = 'self' | 'children' | string
+/**
+ * Where sends go: any of this board over USB ('self') and the boards it added (their MACs). Never
+ * empty.
+ */
+export type SendTarget = readonly string[]
+
+export const SELF = 'self'
+const ONLY_SELF: SendTarget = [SELF]
 
 const LINKED_KEY = 'kybernetics:linked'
 const TARGET_KEY = 'kybernetics:send-to'
@@ -26,9 +32,15 @@ function readLinked(): Linked {
 
 function readTarget(): SendTarget {
   try {
-    return localStorage.getItem(TARGET_KEY) ?? 'self'
+    const raw = localStorage.getItem(TARGET_KEY)
+    if (!raw) return ONLY_SELF
+    // Before several could be picked: one of 'self', 'children' (every linked board) or a MAC.
+    if (raw === 'children') return linkedNow().children.map((child) => child.mac)
+    if (!raw.startsWith('[')) return [raw]
+    const list = (JSON.parse(raw) as unknown[]).filter((item): item is string => typeof item === 'string')
+    return list.length ? list : ONLY_SELF
   } catch {
-    return 'self'
+    return ONLY_SELF
   }
 }
 
@@ -59,8 +71,8 @@ export function setLinked(next: Linked) {
   }
   // A board that went away can't be sent to.
   const current = sendTargetNow()
-  if (current !== 'self' && current !== 'children' && !next.children.some((child) => child.mac === current)) setSendTarget('self')
-  else if (current === 'children' && next.children.length === 0) setSendTarget('self')
+  const kept = current.filter((item) => item === SELF || next.children.some((child) => child.mac === item))
+  if (kept.length !== current.length) setSendTarget(kept)
   else notify()
 }
 
@@ -80,17 +92,24 @@ export function sendTargetNow(): SendTarget {
 }
 
 export function setSendTarget(next: SendTarget) {
-  target = next
+  target = next.length ? [...new Set(next)] : ONLY_SELF
   try {
-    localStorage.setItem(TARGET_KEY, next)
+    localStorage.setItem(TARGET_KEY, JSON.stringify(target))
   } catch {
     // Storage off: the choice lasts until the page reloads.
   }
   notify()
 }
 
+/** Ticks or unticks one place to send to (SELF or a MAC). The last one stays ticked. */
+export function toggleSendTarget(item: string) {
+  const current = sendTargetNow()
+  if (!current.includes(item)) setSendTarget([...current, item])
+  else if (current.length > 1) setSendTarget(current.filter((other) => other !== item))
+}
+
 export function useSendTarget(): SendTarget {
-  return useSyncExternalStore(subscribe, sendTargetNow, () => 'self')
+  return useSyncExternalStore(subscribe, sendTargetNow, () => ONLY_SELF)
 }
 
 /** For tests: forget everything. */
@@ -100,17 +119,20 @@ export function resetLinked() {
   notify()
 }
 
-/** The boards a send to `to` goes to by radio, or null when it goes to this board over USB. */
+/** The boards a send to `to` goes to by radio (in the order they were added), or null for none. */
 export function targetBoards(to: SendTarget, state: Linked): LinkedBoard[] | null {
-  if (to === 'self') return null
-  if (to === 'children') return state.children
-  const one = state.children.find((child) => child.mac === to)
-  return one ? [one] : null
+  const boards = state.children.filter((child) => to.includes(child.mac))
+  return boards.length ? boards : null
 }
 
-/** How the site names a send's destination. */
+/** Whether a send to `to` goes to this board over USB too. */
+export function targetsSelf(to: SendTarget, state: Linked): boolean {
+  return to.includes(SELF) || targetBoards(to, state) === null
+}
+
+/** How the site names a send's destination: "this board", "Bar left and Door", "4 boards". */
 export function targetName(to: SendTarget, state: Linked): string {
-  if (to === 'self') return 'this board'
-  if (to === 'children') return 'every linked board'
-  return state.children.find((child) => child.mac === to)?.name ?? 'that board'
+  const names = [...(targetsSelf(to, state) ? ['this board'] : []), ...(targetBoards(to, state) ?? []).map((child) => child.name)]
+  if (names.length > 2) return `${names.length} boards`
+  return names.join(' and ')
 }

@@ -27,6 +27,13 @@ static const uint16_t DISTANCE_CM[71] = {
     2291, 2512, 2754, 3020, 3311, 3631, 3981, 4365, 4786, 5248, 5754, 6310, 6918, 7586, 8318, 9120, 10000,
 };
 
+int near_default_ref(int mine_db, int theirs_db)
+{
+    const int cap = 40;
+    return NEAR_DEFAULT_REF - (mine_db < 0 ? 0 : mine_db > cap ? cap : mine_db) -
+           (theirs_db < 0 ? 0 : theirs_db > cap ? cap : theirs_db);
+}
+
 int near_distance_cm(int ref, int rssi)
 {
     int d = ref - rssi;
