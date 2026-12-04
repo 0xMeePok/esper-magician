@@ -257,19 +257,13 @@
   border-width: 5px;
 }
 
-.home-thumb__boards {
-  display: flex;
-  align-items: center;
-  gap: 18px;
-}
-
-.home-thumb__board {
-  display: flex;
-  transform: scale(0.8);
-}
-
-.home-thumb__board[data-hub] {
-  transform: none;
+/* Boards and Proximity: wide pixel scenes, edge to edge across the band. */
+.home-thumb__scene {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  image-rendering: pixelated;
 }
 
 .home-card:hover {

@@ -5,15 +5,15 @@ import ThemeToggle from './ThemeToggle.tsx'
 const COPY: Record<PageId, { tagline: string; subtitle: string }> = {
   home: {
     tagline: 'Make this keychain an accessory that benefits, aids and adds fun.',
-    subtitle: 'Pictures, a clock, signs, games and more on a 1.9-inch screen.',
+    subtitle: 'Pictures, a clock, signs, games and more on a little screen.',
   },
   pictures: {
     tagline: 'See how your own pictures and GIFs will look on your screen.',
-    subtitle: 'Upload one, crop it to fit your 1.9-inch color screen, then put it on with one click.',
+    subtitle: 'Upload one, crop it to fit your screen, then put it on with one click.',
   },
   screens: {
     tagline: 'Ready-made screens: a clock, or a callout with your name.',
-    subtitle: 'Pick one, fill it in, then put it on your 1.9-inch color screen with one click.',
+    subtitle: 'Pick one, fill it in, then put it on your screen with one click.',
   },
   text: {
     tagline: 'Make a sign: scrolling, neon or LED text, with pictures if you like.',
@@ -28,7 +28,7 @@ const COPY: Record<PageId, { tagline: string; subtitle: string }> = {
     subtitle: 'Hold it to your forehead while your friends describe the word. Tip it down when you get it, up to pass. Pick decks, or make your own.',
   },
   proximity: {
-    tagline: 'See how near your other boards are.',
+    tagline: 'See how near other linked Kybernetics are.',
     subtitle: 'Pair boards once by holding them together. After that each one shows how far the others are, by radio, wherever they go.',
   },
   boards: {

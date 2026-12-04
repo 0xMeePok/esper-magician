@@ -3,6 +3,8 @@ import { turnedSize, useExampleTurn } from '../../exampleTurn.ts'
 import { BUILT_IN_DECKS } from '../../guess/decks.ts'
 import { guessImage, guessTick, newGuess, packGuess, parseGuess, GUESS_H, GUESS_W } from '../../guess/guessCore.ts'
 import { nearImageData, nearZoneFor, NEAR_H, NEAR_W, type NearView, type Zone } from '../../near/nearCore.ts'
+import { castFrame, CAST_H, CAST_W } from '../../link/castArt.ts'
+import { nearArtFrame, NEAR_ART_H, NEAR_ART_W } from '../../near/nearArt.ts'
 import { navigate, pathFor, type PageId } from '../../route.ts'
 import { SCREEN } from '../../screens.ts'
 import { readCount, readLook } from '../../shots/saved.ts'
@@ -37,14 +39,14 @@ const SLIDES: readonly Slide[] = [
   { id: 'proximity', name: 'Proximity', showing: 'how near your friends are', page: 'proximity', ms: 6000 },
 ]
 
-const CARDS: readonly { page: PageId; tag: 'Show' | 'Play' | 'Link'; title: string; body: string; shows: SlideId | 'boards' }[] = [
+const CARDS: readonly { page: PageId; tag: 'Show' | 'Play' | 'Link'; title: string; body: string; shows: SlideId | 'boards' | 'nearby' }[] = [
   { page: 'pictures', shows: 'pictures', tag: 'Show', title: 'Pictures', body: 'Your own picture or GIF, cropped to fit.' },
   { page: 'screens', shows: 'clock', tag: 'Show', title: 'Screens', body: 'A clock, or a callout with your name and a QR code.' },
   { page: 'text', shows: 'text', tag: 'Show', title: 'Text', body: 'A sign: scrolling, neon or LED letters.' },
   { page: 'shots', shows: 'shots', tag: 'Play', title: 'Shots', body: 'A shot counter: every tip of the glass counts one.' },
   { page: 'forehead', shows: 'forehead', tag: 'Play', title: 'Forehead', body: 'A guessing game: tip down if you got it, up to pass.' },
   { page: 'boards', shows: 'boards', tag: 'Link', title: 'Boards', body: 'Run several screens from one, by radio.' },
-  { page: 'proximity', shows: 'proximity', tag: 'Link', title: 'Proximity', body: 'How near your other boards are.' },
+  { page: 'proximity', shows: 'nearby', tag: 'Link', title: 'Proximity', body: 'How near other linked Kybernetics are.' },
 ]
 
 function go(event: MouseEvent<HTMLAnchorElement>, id: PageId) {
@@ -257,22 +259,27 @@ function SmallScreen({ id, size, onSignSize }: { id: SlideId; size: Size; onSign
   )
 }
 
+/** A wide pixel-art scene, drawn a frame at a time, as wide as the card. */
+function PixelScene({ width, height, frame, label }: { width: number; height: number; frame: (tMs: number, out: Uint8ClampedArray<ArrayBuffer>) => unknown; label: string }) {
+  const ref = useScreenCanvas((ctx, t, image) => {
+    image.current ??= new ImageData(width, height)
+    frame(t, image.current.data)
+    ctx.putImageData(image.current, 0, 0)
+  }, 50)
+  return <canvas ref={ref} className="home-thumb__scene" width={width} height={height} role="img" aria-label={label} />
+}
+
 /** What the card's page puts on the screen, playing while the card is in view. */
-function CardPreview({ shows, turn }: { shows: SlideId | 'boards'; turn: number }) {
+function CardPreview({ shows, turn }: { shows: SlideId | 'boards' | 'nearby'; turn: number }) {
   const [ref, seen] = useOnScreen<HTMLSpanElement>()
   const [sign, setSign] = useState<Size>(() => designSize((usable(readDraft()?.design) ?? newDesign(TALL)).orientation, TALL))
   const onSignSize = useCallback((next: Size) => setSign((now) => (now.width === next.width && now.height === next.height ? now : next)), [])
   return (
     <span ref={ref} className="home-thumb" aria-hidden="true">
       {!seen ? null : shows === 'boards' ? (
-        // One board plugged in runs the others: the same clock on three screens.
-        <span className="home-thumb__boards">
-          {[0, 1, 2].map((i) => (
-            <span key={i} className="home-thumb__board" data-hub={i === 0 || undefined}>
-              <SmallScreen id="clock" size={turnedSize(TALL, turn)} onSignSize={onSignSize} />
-            </span>
-          ))}
-        </span>
+        <PixelScene width={CAST_W} height={CAST_H} frame={castFrame} label="One board sending a picture to the others by radio" />
+      ) : shows === 'nearby' ? (
+        <PixelScene width={NEAR_ART_W} height={NEAR_ART_H} frame={nearArtFrame} label="Linked boards drifting nearer and further" />
       ) : (
         <SmallScreen key={`${shows}:${turn}`} id={shows} size={sizeOf(shows, turn, sign)} onSignSize={onSignSize} />
       )}
@@ -304,7 +311,6 @@ export default function HomePage() {
           <div className="home-hero__lead">
             <span className="home-hello">hello!</span>
             <h1 id="home-heading">make this keychain an accessory that</h1>
-            <span className="home-kicker">a 1.9-inch screen on an ESP32</span>
           </div>
 
           <div className="home-stage">

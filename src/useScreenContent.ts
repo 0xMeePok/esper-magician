@@ -67,7 +67,7 @@ export function needsCompression(current: CurrentUpload | null, screenId: Screen
 
 export function cropAnnouncement(screenId: ScreenId, applied: boolean): string {
   const name = screenFor(screenId).title
-  return applied ? `Crop applied for the ${name}.` : `Crop removed for the ${name}.`
+  return applied ? `Crop applied for ${name}.` : `Crop removed for ${name}.`
 }
 
 /** The viewport for one screen: the shared state plus that screen's saved crop, if any. */

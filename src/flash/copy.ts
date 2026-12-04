@@ -62,7 +62,7 @@ export const FLASH_COPY = {
   serialHelperUsbOnly: "Live from your screen over USB, from the very first line (with esptool's lines while installing).",
   serialChecksHeading: 'What the screen reported',
   serialChecksNote:
-    "The ESP32 can only report what it sent: nothing is wired back from the screen, so it can't see the glass. If these are ticked but the screen stays dark, the problem is the wiring, power or the screen itself.",
+    "The board can only report what it sent: nothing is wired back from the screen, so it can't see the glass. If these are ticked but the screen stays dark, the problem is the wiring, power or the screen itself.",
   serialEmpty: 'Nothing received yet.',
   serialWatch: 'Show output over USB',
   serialWatchWifi: 'Show log over Wi-Fi',
@@ -129,7 +129,7 @@ const MESSAGES: Record<FlashProblem, string> = {
     "Your screen stopped answering part way through, so nothing changed. Close any other tab or app using the screen's USB, unplug it, plug it back in, and try again.",
   'no-response':
     "Your screen didn't answer. Unplug it, plug it back in, and try again. If that doesn't work, hold the BOOT button on the board while you click.",
-  'wrong-chip': "That device isn't an ESPER screen. Pick the ESP32 board in the list.",
+  'wrong-chip': "That device isn't an ESPER screen. Pick your screen's board in the list.",
   unplugged: 'The screen was unplugged. Plug it back in and try again.',
   'verify-failed':
     "What's in your screen's memory doesn't match what was sent, so the install didn't take. Try again; if it keeps happening, try another USB cable.",
@@ -138,7 +138,7 @@ const MESSAGES: Record<FlashProblem, string> = {
     "Nothing was sent: this browser didn't show the list of USB devices to pick your screen from (the Claude app's built-in browser can't). Open this page in Chrome or Edge to send over USB, or send over Wi-Fi.",
   unreachable:
     "Couldn't reach your screen over Wi-Fi. Check it's switched on and on the same Wi-Fi as this computer. In Chrome or Edge, allow this site to reach devices on your local network when asked.",
-  'other-screen': "The screen at that address isn't a 1.9-inch ESPER screen. Set it up again with USB.",
+  'other-screen': "The screen at that address isn't an ESPER screen this site can send to. Set it up again with USB.",
   failed: "The picture didn't reach your screen. Try again.",
   'hub-old':
     'The board plugged in has firmware from before linking. Send anything to it over USB once to update it, then try again.',

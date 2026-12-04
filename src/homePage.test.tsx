@@ -93,10 +93,15 @@ describe('Home page', () => {
       '/proximity',
     ])
 
-    // Each card plays its page's screen; Boards shows one board running two more.
+    // Each card plays its page's screen; Boards and Proximity play wide pixel scenes instead.
     const cards = [...container.querySelectorAll('.home-card')]
-    expect(cards.every((card) => card.querySelector('.home-thumb .home-thumb__screen'))).toBe(true)
-    expect(container.querySelectorAll('.home-card[href="/boards"] .home-thumb__board')).toHaveLength(3)
+    expect(cards.every((card) => card.querySelector('.home-thumb .home-thumb__screen, .home-thumb .home-thumb__scene'))).toBe(true)
+    expect(container.querySelector('.home-card[href="/boards"] .home-thumb__scene')?.getAttribute('aria-label')).toBe(
+      'One board sending a picture to the others by radio',
+    )
+    expect(container.querySelector('.home-card[href="/proximity"] .home-thumb__scene')?.getAttribute('width')).toBe('96')
+    expect(container.querySelector('.home-card[href="/proximity"]')?.textContent).toContain('How near other linked Kybernetics are.')
+    expect(container.textContent).not.toMatch(/1\.9|inch|ESP32/)
     expect(container.querySelector('.home-card[href="/forehead"] .home-thumb__screen')?.getAttribute('style')).toContain('width: 218px')
 
     await click(container.querySelector('.home-card[href="/forehead"]')!)

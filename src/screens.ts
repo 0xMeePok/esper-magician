@@ -2,7 +2,7 @@
 export const screens = [
   {
     id: '1.9',
-    title: '1.9-inch screen',
+    title: 'your screen',
     caption: 'Estardyn · 170 × 320',
     bezelCaption: 'Your screen (170 × 320)',
     orientation: 'portrait',

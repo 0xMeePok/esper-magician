@@ -7,12 +7,12 @@
 export const boards = [
   {
     id: 'devkit-38',
-    title: '38-pin ESP32 DevKit',
+    title: '38-pin DevKit',
     detail: 'CP2102 USB chip. Screen BLK on GPIO 32, gyro board on GPIO 16 and 17.',
   },
   {
     id: 'devkit-30',
-    title: '30-pin USB-C ESP32 DevKit',
+    title: '30-pin USB-C DevKit',
     detail: 'CH340C USB chip. Screen BLK on GPIO 17, gyro board on GPIO 5 and 15.',
   },
 ] as const
