@@ -3,17 +3,23 @@
  * opened and changed again later. A database of their own, apart from the uploads.
  */
 import { parseDesign, type Design } from './design.ts'
+import { moveOldDatabase } from '../oldName.ts'
 
 export type SavedDesign = Design & {
   /** A small picture of it, for the list. */
   thumbnail?: Blob
 }
 
-const DB_NAME = 'esper-magician-designs'
+const DB_NAME = 'kybernetics-designs'
 const DB_VERSION = 1
 const STORE = 'designs'
 
+/** Opens the database, first bringing over what was saved under the site's old name. */
 function openDb(): Promise<IDBDatabase> {
+  return moveOldDatabase(DB_NAME, openFresh).then(openFresh)
+}
+
+function openFresh(): Promise<IDBDatabase> {
   if (typeof indexedDB === 'undefined' || indexedDB === null) {
     return Promise.reject(new DOMException('IndexedDB is unavailable', 'SecurityError'))
   }

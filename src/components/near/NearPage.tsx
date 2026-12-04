@@ -335,7 +335,7 @@ export default function NearPage() {
           <section className="panel near-panel" aria-labelledby="near-pair-heading">
             <h2 id="near-pair-heading">Pair a board</h2>
             <ol className="near-steps">
-              <li>Put the ESPER firmware on the other board once over USB, like any screen, and power it.</li>
+              <li>Put the Kybernetics firmware on the other board once over USB, like any screen, and power it.</li>
               <li>Click “Look for a board”, then hold it right next to the board plugged in, a few centimetres apart.</li>
               <li>It flashes blue when they’re paired. Pair as many as you like, up to {NEAR_MAX}.</li>
             </ol>

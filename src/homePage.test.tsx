@@ -165,6 +165,6 @@ describe('Home page', () => {
     await click(toggle)
     expect(document.documentElement.dataset.theme).toBe('dark')
     expect(toggle.getAttribute('aria-pressed')).toBe('true')
-    expect(localStorage.getItem('esper-magician:theme')).toBe('dark')
+    expect(localStorage.getItem('kybernetics:theme')).toBe('dark')
   })
 })

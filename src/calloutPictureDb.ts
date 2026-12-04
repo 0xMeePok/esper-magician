@@ -2,16 +2,22 @@
  * The callout's own picture, kept in this browser (IndexedDB) like the uploads, so it is still
  * there next visit. A database of its own: it is not one of the uploads in the list.
  */
+import { moveOldDatabase } from './oldName.ts'
 
 export type StoredCalloutPicture = { id: string; name: string; type: string; blob: Blob }
 
-const DB_NAME = 'esper-magician-callout'
+const DB_NAME = 'kybernetics-callout'
 const DB_VERSION = 1
 const STORE = 'picture'
 /** There is only ever one: it is replaced, not added to. */
 const KEY = 'picture'
 
+/** Opens the database, first bringing over what was saved under the site's old name. */
 function openDb(): Promise<IDBDatabase> {
+  return moveOldDatabase(DB_NAME, openFresh).then(openFresh)
+}
+
+function openFresh(): Promise<IDBDatabase> {
   if (typeof indexedDB === 'undefined' || indexedDB === null) {
     return Promise.reject(new DOMException('IndexedDB is unavailable', 'SecurityError'))
   }

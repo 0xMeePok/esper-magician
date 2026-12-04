@@ -29,8 +29,8 @@ extern const char setup_html_end[] asm("_binary_setup_html_end");
 // Local Network Access), so those answer CORS for the site's own addresses
 // only: the live site, its Vercel previews, and localhost while developing.
 // Keep in step with allowed() in receiver.html.
-#define SITE "https://esper-magician.vercel.app"
-#define PREVIEW_PREFIX "https://esper-magician-"
+#define SITE "https://kybernetics.vercel.app"
+#define PREVIEW_PREFIX "https://kybernetics-"
 #define PREVIEW_SUFFIX ".vercel.app"
 
 static bool digits_or_empty_port(const char *rest)

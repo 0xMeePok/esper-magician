@@ -18,7 +18,7 @@ export type OnScreen = {
   length: number
 }
 
-export const ON_SCREEN_STORAGE_KEY = 'esper-magician:on-screen'
+export const ON_SCREEN_STORAGE_KEY = 'kybernetics:on-screen'
 
 /** Which item an asset is, and the version of it that would be sent. */
 export function assetIdentity(asset: ScreenAsset | null, uploadId: string | null): { item: string; version: string } | null {

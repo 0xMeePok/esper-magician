@@ -33,7 +33,7 @@ import SerialPanel from '../SerialPanel.tsx'
 import { Choice } from '../text/controls.tsx'
 import './guess-page.css'
 
-const KEY = 'esper-magician:forehead'
+const KEY = 'kybernetics:forehead'
 const TICK_MS = 40
 const SECONDS = ['30', '60', '90', '120'] as const
 const HELD = [

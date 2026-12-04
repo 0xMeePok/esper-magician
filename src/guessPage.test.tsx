@@ -123,7 +123,7 @@ describe('Forehead page', () => {
     expect(document.querySelector('.guess-editor')?.textContent).toContain('Left out: ☀')
     await click(button('Save deck'))
     expect(deckNames()).toEqual(['Animals', 'Food & Drink', 'Actions', 'Our café'])
-    expect(JSON.parse(localStorage.getItem('esper-magician:forehead')!).mine[0]).toMatchObject({ name: 'Our café' })
+    expect(JSON.parse(localStorage.getItem('kybernetics:forehead')!).mine[0]).toMatchObject({ name: 'Our café' })
 
     // Leave two of the built-in decks off, and make rounds 90 s.
     await click(checkbox('Food & Drink'))
@@ -142,7 +142,7 @@ describe('Forehead page', () => {
   })
 
   it('edits and deletes your own decks, and won’t send with none ticked', async () => {
-    localStorage.setItem('esper-magician:forehead', JSON.stringify({ mine: [{ id: 'mine-1', name: 'Pets', words: ['Rex'] }], off: [] }))
+    localStorage.setItem('kybernetics:forehead', JSON.stringify({ mine: [{ id: 'mine-1', name: 'Pets', words: ['Rex'] }], off: [] }))
     await mount()
     await click(button('Edit'))
     await fill(document.querySelector<HTMLTextAreaElement>('#guess-deck-words')!, 'Rex\nFluffy')

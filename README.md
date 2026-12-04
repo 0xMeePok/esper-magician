@@ -1,7 +1,5 @@
 # Kybernetics
 
-(The repository and the screen's firmware keep the older name, ESPER-MAGICIAN.)
-
 A free, open-source site that previews pictures and examples on a small color screen, and puts them on it with one click:
 
 - 1.9-inch ST7789, 170×320, on an ESP32 DevKit (ESP32-WROOM-32E, 4 MB flash)

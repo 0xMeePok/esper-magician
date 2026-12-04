@@ -37,7 +37,7 @@ type SerialPanelProps = {
   hide?: RegExp
 }
 
-const VIEW_STORAGE_KEY = 'esper-magician:serial-view'
+const VIEW_STORAGE_KEY = 'kybernetics:serial-view'
 type View = 'wifi' | 'all'
 
 function readView(): View {

@@ -26,12 +26,12 @@ export const FLASH_COPY = {
   sendingTo: 'Wi-Fi sends go to',
   change: 'Change',
   usbSummary: 'Install over USB',
-  usbSummaryHelper: 'Only needed for a screen without the ESPER firmware, or to repair one.',
+  usbSummaryHelper: 'Only needed for a screen without the Kybernetics firmware, or to repair one.',
   dismiss: 'Dismiss',
   screenPage: 'Send through the screen’s page instead',
   screenPageHelper: 'Opens a small window served by your screen, for browsers that can’t reach it from this page.',
   needsChrome:
-    "Installing over USB needs Chrome, Edge or Brave on a computer. A screen that already has the ESPER firmware doesn't need it: connect to it over Wi-Fi instead.",
+    "Installing over USB needs Chrome, Edge or Brave on a computer. A screen that already has the Kybernetics firmware doesn't need it: connect to it over Wi-Fi instead.",
   nothing: 'Upload a picture or pick a saved one first.',
   nothingScreen: 'Pick a screen first.',
   preparing: 'Getting your picture ready…',
@@ -129,7 +129,7 @@ const MESSAGES: Record<FlashProblem, string> = {
     "Your screen stopped answering part way through, so nothing changed. Close any other tab or app using the screen's USB, unplug it, plug it back in, and try again.",
   'no-response':
     "Your screen didn't answer. Unplug it, plug it back in, and try again. If that doesn't work, hold the BOOT button on the board while you click.",
-  'wrong-chip': "That device isn't an ESPER screen. Pick your screen's board in the list.",
+  'wrong-chip': "That device isn't a Kybernetics screen. Pick your screen's board in the list.",
   unplugged: 'The screen was unplugged. Plug it back in and try again.',
   'verify-failed':
     "What's in your screen's memory doesn't match what was sent, so the install didn't take. Try again; if it keeps happening, try another USB cable.",
@@ -138,7 +138,7 @@ const MESSAGES: Record<FlashProblem, string> = {
     "Nothing was sent: this browser didn't show the list of USB devices to pick your screen from (the Claude app's built-in browser can't). Open this page in Chrome or Edge to send over USB, or send over Wi-Fi.",
   unreachable:
     "Couldn't reach your screen over Wi-Fi. Check it's switched on and on the same Wi-Fi as this computer. In Chrome or Edge, allow this site to reach devices on your local network when asked.",
-  'other-screen': "The screen at that address isn't an ESPER screen this site can send to. Set it up again with USB.",
+  'other-screen': "The screen at that address isn't a Kybernetics screen this site can send to. Set it up again with USB.",
   failed: "The picture didn't reach your screen. Try again.",
   'hub-old':
     'The board plugged in has firmware from before linking. Send anything to it over USB once to update it, then try again.',

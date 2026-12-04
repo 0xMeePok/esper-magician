@@ -7,7 +7,7 @@ export type KnownDevice = {
   savedAt: number
 }
 
-export const DEVICE_STORAGE_KEY = 'esper-magician:device'
+export const DEVICE_STORAGE_KEY = 'kybernetics:device'
 
 function isHttpUrl(value: unknown): value is string {
   if (typeof value !== 'string') return false

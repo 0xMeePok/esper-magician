@@ -20,7 +20,7 @@ export const boards = [
 export type Board = (typeof boards)[number]
 export type BoardId = Board['id']
 
-export const BOARD_STORAGE_KEY = 'esper-magician:board'
+export const BOARD_STORAGE_KEY = 'kybernetics:board'
 
 export function isBoardId(value: unknown): value is BoardId {
   return boards.some((board) => board.id === value)
