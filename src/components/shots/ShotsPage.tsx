@@ -391,7 +391,7 @@ export default function ShotsPage() {
           <section className="panel shots-place" aria-labelledby="shots-place-heading">
             <h2 id="shots-place-heading">Where it goes</h2>
             <p className="helper">
-              Pick how your screen, with its ESP32 and gyro board, is placed. Only the tilt that’s a shot there counts, so moving
+              Pick how your screen, with its board and gyro, is placed. Only the tilt that’s a shot there counts, so moving
               about doesn’t.
             </p>
             <PlacementPicker value={look.place} turn={look.turn} onChange={(next) => changeLook({ ...look, place: next })} />

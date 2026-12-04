@@ -151,7 +151,7 @@ describe('crop editor (ASH-29)', () => {
     const editor = dialog()
     expect(editor?.getAttribute('aria-modal')).toBe('true')
     const title = editor?.querySelector('h2')
-    expect(title?.textContent).toBe('Crop for 1.9-inch screen')
+    expect(title?.textContent).toBe('Crop for your screen')
     expect(editor?.getAttribute('aria-labelledby')).toBe(title?.id)
     expect(document.activeElement).toBe(title)
     expect(editor?.textContent).toContain('Shape locked to your screen (170 × 320)')
@@ -186,7 +186,7 @@ describe('crop editor (ASH-29)', () => {
       'rotate(90deg)',
     )
     expect(container.textContent).toContain(CROPPED_CAPTION)
-    expect(container.textContent).toContain('Crop applied for the 1.9-inch screen.')
+    expect(container.textContent).toContain('Crop applied for your screen.')
     await settle()
     const [saved] = (await storedCrops()) as Array<Record<string, { rotationDeg: number }>>
     expect(saved?.['1.9']?.rotationDeg).toBe(90)
@@ -222,7 +222,7 @@ describe('crop editor (ASH-29)', () => {
     await click(buttonNamed(EDITOR_COPY.apply, dialog()!))
     expect(pageViewport()?.getAttribute('data-framing')).toBe('contain')
     expect(again.textContent).not.toContain(CROPPED_CAPTION)
-    expect(again.textContent).toContain('Crop removed for the 1.9-inch screen.')
+    expect(again.textContent).toContain('Crop removed for your screen.')
     await settle()
     const remaining = await storedCrops()
     expect(remaining).toHaveLength(2)

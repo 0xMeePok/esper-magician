@@ -135,7 +135,7 @@ describe('Boards page', () => {
     const bar = row('Bar left')
     expect(bar.textContent).toContain('Strong signal (-41 dBm)')
     expect(bar.textContent).toContain('A picture')
-    expect(bar.textContent).toContain('30-pin USB-C ESP32 DevKit')
+    expect(bar.textContent).toContain('30-pin USB-C DevKit')
     const door = row('Door')
     expect(door.textContent).toContain('Not answering')
     expect(document.querySelector('.boards-hub')?.textContent).toContain('Connected over USB')
